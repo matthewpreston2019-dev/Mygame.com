@@ -54,10 +54,10 @@ class Input {
       else if (this.abil && this.abil.m > 0.28) { const s = this.abil; c.ax = f.x + s.dx / s.m * (2.5 + s.m * 7); c.az = f.z + s.dy / s.m * (2.5 + s.m * 7); this.guide = true; }
       else if (this.fire && this.fire.m > 0.28) { aim(this.fire.dx, this.fire.dy, this.fire.m); c.fire = !precise; this.guide = true; }
       else if (this.fire && !this.fire.dragged && performance.now() - this.fire.t > 190) c.fire = auto(range) || !w.mag;
-      else if (this.shot) { const s = this.shot; if (s.aimed) { aim(s.dx, s.dy, s.m); c.fire = precise; } else { auto(range) || (c.ax = f.x + Math.sin(f.yaw) * 6, c.az = f.z + Math.cos(f.yaw) * 6); c.fire = true; } if ((s.t -= dt) <= 0) this.shot = null; }
+      else if (this.shot && !q.heal) { const s = this.shot; if (s.aimed) { aim(s.dx, s.dy, s.m); c.fire = precise; } else { auto(range) || (c.ax = f.x + Math.sin(f.yaw) * 6, c.az = f.z + Math.cos(f.yaw) * 6); c.fire = true; } if ((s.t -= dt) <= 0) this.shot = null; }
       else if (mx || mz) { const a = Math.atan2(mx, mz); c.ax = f.x + Math.sin(a) * 6; c.az = f.z + Math.cos(a) * 6; }
     }
-    if (q.ability) c.ability = true; if (q.reload) c.reload = true; if (q.heal) c.heal = true; if (q.pickup) c.pickup = true; if (q.slot !== undefined) c.slot = q.slot;
+    if (q.ability) c.ability = true; if (q.reload) c.reload = true; if (q.heal) { c.heal = true; this.shot = null; } if (q.pickup) c.pickup = true; if (q.slot !== undefined) c.slot = q.slot;
     if (q.cycle) { const have = [0, 1, 2].filter(i => i === 2 || f.slots[i]), i = have.indexOf(f.cur); c.slot = have[(Math.max(0, i) + q.cycle + have.length) % have.length]; } this.q = {};
   }
 }

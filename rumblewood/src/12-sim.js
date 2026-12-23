@@ -318,7 +318,7 @@ class World {
     if (c.slot >= 0 && !f.swing) { const k = c.slot; if (k !== f.cur && (k === 2 || f.slots[k])) { if (f.slots[f.cur]) f.slots[f.cur].reload = 0; f.cur = k; f.heal = 0; const n = f.slot; n.cd = Math.max(n.cd, 0.22); this.emit('swap', { f }); if (n.mag === 0 && WEAPONS[n.id].mag) this.startReload(f, n); } } c.slot = -1;
     if (c.reload) { c.reload = false; if (WEAPONS[s.id].mag && s.mag < WEAPONS[s.id].mag) { f.heal = 0; this.startReload(f, s); } }
     if (c.ability) { c.ability = false; if (!this.useAbility(f) && f.isPlayer && f.cd > 0) this.emit('denied', { f }); }
-    if (c.heal) { c.heal = false; if (f.honey > 0 && f.heal <= 0 && f.hp < f.maxHp - 1 && !f.act) { f.heal = 1.5; this.emit('heal', { f }); } }
+    if (c.heal && !f.act) { c.heal = false; /* pressed mid-ability: the press waits for it to finish */ if (f.honey > 0 && f.heal <= 0 && f.hp < f.maxHp - 1) { f.heal = 1.5; this.emit('heal', { f }); } }
     if (f.heal > 0 && (f.heal -= dt) <= 0) { f.heal = 0; f.honey--; const n = this.healBy(f, f.maxHp * 0.4); this.emit('healed', { f, n }); }
 
     let sp = h.speed; const w = WEAPONS[s.id], wet = m.waterAt(f.x, f.z);

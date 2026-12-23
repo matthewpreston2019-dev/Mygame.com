@@ -5580,7 +5580,7 @@ class World {
     if (c.slot >= 0 && !f.swing) { const k = c.slot; if (k !== f.cur && (k === 2 || f.slots[k])) { if (f.slots[f.cur]) f.slots[f.cur].reload = 0; f.cur = k; f.heal = 0; const n = f.slot; n.cd = Math.max(n.cd, 0.22); this.emit('swap', { f }); if (n.mag === 0 && WEAPONS[n.id].mag) this.startReload(f, n); } } c.slot = -1;
     if (c.reload) { c.reload = false; if (WEAPONS[s.id].mag && s.mag < WEAPONS[s.id].mag) { f.heal = 0; this.startReload(f, s); } }
     if (c.ability) { c.ability = false; if (!this.useAbility(f) && f.isPlayer && f.cd > 0) this.emit('denied', { f }); }
-    if (c.heal) { c.heal = false; if (f.honey > 0 && f.heal <= 0 && f.hp < f.maxHp - 1 && !f.act) { f.heal = 1.5; this.emit('heal', { f }); } }
+    if (c.heal && !f.act) { c.heal = false; /* pressed mid-ability: the press waits for it to finish */ if (f.honey > 0 && f.heal <= 0 && f.hp < f.maxHp - 1) { f.heal = 1.5; this.emit('heal', { f }); } }
     if (f.heal > 0 && (f.heal -= dt) <= 0) { f.heal = 0; f.honey--; const n = this.healBy(f, f.maxHp * 0.4); this.emit('healed', { f, n }); }
 
     let sp = h.speed; const w = WEAPONS[s.id], wet = m.waterAt(f.x, f.z);
@@ -8463,10 +8463,10 @@ class Input {
       else if (this.abil && this.abil.m > 0.28) { const s = this.abil; c.ax = f.x + s.dx / s.m * (2.5 + s.m * 7); c.az = f.z + s.dy / s.m * (2.5 + s.m * 7); this.guide = true; }
       else if (this.fire && this.fire.m > 0.28) { aim(this.fire.dx, this.fire.dy, this.fire.m); c.fire = !precise; this.guide = true; }
       else if (this.fire && !this.fire.dragged && performance.now() - this.fire.t > 190) c.fire = auto(range) || !w.mag;
-      else if (this.shot) { const s = this.shot; if (s.aimed) { aim(s.dx, s.dy, s.m); c.fire = precise; } else { auto(range) || (c.ax = f.x + Math.sin(f.yaw) * 6, c.az = f.z + Math.cos(f.yaw) * 6); c.fire = true; } if ((s.t -= dt) <= 0) this.shot = null; }
+      else if (this.shot && !q.heal) { const s = this.shot; if (s.aimed) { aim(s.dx, s.dy, s.m); c.fire = precise; } else { auto(range) || (c.ax = f.x + Math.sin(f.yaw) * 6, c.az = f.z + Math.cos(f.yaw) * 6); c.fire = true; } if ((s.t -= dt) <= 0) this.shot = null; }
       else if (mx || mz) { const a = Math.atan2(mx, mz); c.ax = f.x + Math.sin(a) * 6; c.az = f.z + Math.cos(a) * 6; }
     }
-    if (q.ability) c.ability = true; if (q.reload) c.reload = true; if (q.heal) c.heal = true; if (q.pickup) c.pickup = true; if (q.slot !== undefined) c.slot = q.slot;
+    if (q.ability) c.ability = true; if (q.reload) c.reload = true; if (q.heal) { c.heal = true; this.shot = null; } if (q.pickup) c.pickup = true; if (q.slot !== undefined) c.slot = q.slot;
     if (q.cycle) { const have = [0, 1, 2].filter(i => i === 2 || f.slots[i]), i = have.indexOf(f.cur); c.slot = have[(Math.max(0, i) + q.cycle + have.length) % have.length]; } this.q = {};
   }
 }
