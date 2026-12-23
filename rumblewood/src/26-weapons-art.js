@@ -70,7 +70,7 @@ const WEAPON_ART = {
 const weaponGeoCache = {};
 function weaponGeometry(id, rarity = 0) {
   const k = id + rarity;
-  if (!weaponGeoCache[k]) { const g = new GeoBuilder('world'); WEAPON_ART[id].build(g, L(RARITY[rarity].color)); weaponGeoCache[k] = g.build(); }
+  if (!weaponGeoCache[k]) { const g = new GeoBuilder('world'); WEAPON_ART[id].build(g, L(RARITY[rarity].color)); HOLIDAY[id](g); weaponGeoCache[k] = g.build(); }
   return weaponGeoCache[k];
 }
 

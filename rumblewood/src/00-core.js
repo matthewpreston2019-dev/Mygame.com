@@ -68,7 +68,7 @@ const Save = {
     name: 'Ranger', coins: 400, gems: 10, xp: 0, trophies: 0, hero: 'ruko', skins: {}, owned: {}, unlocked: ['ruko', 'magnus', 'torva', 'glib', 'isolde', 'thistle'],
     stats: { matches: 0, wins: 0, kills: 0, damage: 0, bestRank: 0, bestKills: 0, playTime: 0, heroes: {} },
     daily: { day: 0, last: '' },
-    settings: { master: 0.8, music: 0.55, sfx: 0.85, muted: false, quality: 'auto', shake: 1, numbers: true, difficulty: 'normal', aimAssist: true },
+    settings: { master: 0.8, music: 0.55, sfx: 0.85, muted: false, quality: 'auto', res: 0, scale: 100, fps: 120, vsync: true, shadows: true, particles: 'high', aa: true, full: false, showFps: false, perf: false, shake: 1, numbers: true, difficulty: 'normal', aimAssist: true },
     seenHelp: false,
   }),
   load() {

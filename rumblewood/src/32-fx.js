@@ -1,12 +1,13 @@
 // Effects: a stateless GPU particle pool, immediate-mode marks (tracers, telegraphs, pools), screen shake,
 // ambient life, and the 2D overlay for damage numbers and health bars.
-const TILE = { soft: 0, smoke: 1, spark: 2, leaf: 3, ring: 4, star: 5, feather: 6, splat: 7, flash: 8, streak: 9, shock: 10, scorch: 11, chunk: 12, slash: 13, bubble: 14, plus: 15 };
+const TILE = { soft: 0, smoke: 1, spark: 2, leaf: 3, ring: 4, star: 5, feather: 6, splat: 7, flash: 8, streak: 9, shock: 10, scorch: 11, chunk: 12, slash: 13, bubble: 14, plus: 15, flake: 16, paw: 17, ribbon: 18, flare: 19, drift: 20 };
+const ADD = 32;   // added to a tile index: draw the quad as light
 const FXM = { sprite: 0, ground: 1, stretch: 2, beam: 3 };
 
-/** 4x4 sprite sheet, drawn here so no image files are needed. */
+/** 8x4 sprite sheet, drawn here so no image files are needed. */
 function fxAtlas() {
-  const T = 128, cv = document.createElement('canvas'); cv.width = cv.height = T * 4; const c = cv.getContext('2d'), rng = makeRng(31);
-  const tile = (i, fn) => { c.save(); c.translate((i % 4) * T + T / 2, Math.floor(i / 4) * T + T / 2); c.beginPath(); c.rect(-T / 2 + 2, -T / 2 + 2, T - 4, T - 4); c.clip(); fn(); c.restore(); };
+  const T = 128, Z = 1.5, cv = document.createElement('canvas'); cv.width = T * 8 * Z; cv.height = T * 4 * Z; const c = cv.getContext('2d'), rng = makeRng(31);
+  const tile = (i, fn) => { c.save(); c.scale(Z, Z); c.translate((i % 8) * T + T / 2, Math.floor(i / 8) * T + T / 2); c.beginPath(); c.rect(-T / 2 + 2, -T / 2 + 2, T - 4, T - 4); c.clip(); fn(); c.restore(); };
   const rad = (r, stops) => { const g = c.createRadialGradient(0, 0, 0, 0, 0, r); for (const [o, a] of stops) g.addColorStop(o, `rgba(255,255,255,${a})`); return g; };
   const disc = (x, y, r) => { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
   tile(TILE.soft, () => { c.fillStyle = rad(60, [[0, 1], [0.25, 0.7], [0.6, 0.18], [1, 0]]); c.fillRect(-64, -64, 128, 128); });
@@ -25,20 +26,25 @@ function fxAtlas() {
   tile(TILE.slash, () => { c.translate(0, 18); for (let i = 0; i < 26; i++) { const k = i / 25; c.strokeStyle = `rgba(255,255,255,${0.09 + k * 0.16})`; c.lineWidth = lerp(26, 3, k); c.lineCap = 'round'; c.beginPath(); c.arc(0, 0, lerp(50, 62, k), -Math.PI * 0.97 + k * 0.15, -Math.PI * 0.03 - k * 0.15); c.stroke(); } });
   tile(TILE.bubble, () => { c.fillStyle = 'rgba(255,255,255,.55)'; disc(0, 0, 46); c.strokeStyle = '#fff'; c.lineWidth = 7; c.beginPath(); c.arc(0, 0, 45, 0, TAU); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.ellipse(-15, -18, 13, 8, -0.7, 0, TAU); c.fill(); });
   tile(TILE.plus, () => { c.fillStyle = '#fff'; for (const [w, h] of [[24, 84], [84, 24]]) { c.beginPath(); c.roundRect(-w / 2, -h / 2, w, h, 9); c.fill(); } });
+  tile(TILE.flake, () => { c.strokeStyle = '#fff'; c.lineCap = 'round'; for (let i = 0; i < 6; i++) { c.save(); c.rotate(i / 6 * TAU); c.lineWidth = 6; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -54); c.stroke(); c.lineWidth = 4.5; c.beginPath(); for (const [y, l] of [[-20, 11], [-34, 14], [-46, 8]]) { c.moveTo(0, y); c.lineTo(l, y - l * 0.8); c.moveTo(0, y); c.lineTo(-l, y - l * 0.8); } c.stroke(); c.restore(); } c.fillStyle = rad(26, [[0, 0.9], [1, 0]]); disc(0, 0, 26); });
+  tile(TILE.paw, () => { c.fillStyle = rad(60, [[0, 1], [0.8, 0.95], [1, 0.7]]); c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(20, -4, 32, 18, 26, 34); c.bezierCurveTo(20, 48, 8, 38, 0, 39); c.bezierCurveTo(-8, 38, -20, 48, -26, 34); c.bezierCurveTo(-32, 18, -20, -4, 0, 0); c.fill(); for (const [x, y, r] of [[-29, -6, 9.5], [-12, -25, 10.5], [12, -25, 10.5], [29, -6, 9.5]]) { c.beginPath(); c.ellipse(x, y, r * 0.85, r * 1.25, x * 0.012, 0, TAU); c.fill(); } });
+  tile(TILE.ribbon, () => { c.strokeStyle = '#fff'; c.lineWidth = 15; c.lineCap = 'round'; c.beginPath(); c.moveTo(-40, 28); c.bezierCurveTo(-44, -44, 4, -40, 0, 0); c.bezierCurveTo(-4, 40, 44, 44, 40, -28); c.stroke(); c.strokeStyle = 'rgba(0,0,0,.22)'; c.lineWidth = 5; c.beginPath(); c.moveTo(-34, 28); c.bezierCurveTo(-38, -36, 8, -34, 5, 0); c.stroke(); });
+  tile(TILE.flare, () => { c.fillStyle = rad(34, [[0, 1], [0.3, 0.5], [1, 0]]); disc(0, 0, 34); for (const [r, w] of [[0, 1], [Math.PI / 2, 1], [Math.PI / 4, 0.5], [-Math.PI / 4, 0.5]]) { c.save(); c.rotate(r); c.scale(0.055, w); c.fillStyle = rad(60, [[0, 1], [0.35, 0.55], [1, 0]]); disc(0, 0, 60); c.restore(); } });
+  tile(TILE.drift, () => { for (let i = 0; i < 26; i++) { const x = (rng() - 0.5) * 84, y = (rng() - 0.5) * 34, r = 9 + rng() * 17, g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(255,255,255,.34)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; disc(x, y, r); } });
   const t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; return t;
 }
 
 function fxMaterial(map) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    uniforms: { uTime: U.uTime, map: { value: map } },
+    uniforms: { uTime: U.uTime, uDay: U.uDay, map: { value: map } },
     vertexShader: /* glsl */`
       attribute vec4 aP, aV, aS, aC, aE; uniform float uTime; varying vec2 vU; varying vec4 vC; varying float vAdd;
       void main(){
         float life = aV.w, age = uTime-aP.w, t = age/max(life,1e-4); bool st = life < 0.;
         if (life == 0. || (!st && (t < 0. || t > 1.))) { gl_Position = vec4(2.,2.,2.,1.); return; }
         if (st) { t = 0.; age = 0.; }
-        vec3 p = aP.xyz, v = aV.xyz, vel = v; float mode = aE.y, drag = aE.w, tile = mod(aE.x,16.); vAdd = step(15.5, aE.x);
+        vec3 p = aP.xyz, v = aV.xyz, vel = v; float mode = aE.y, drag = aE.w, tile = mod(aE.x,32.); vAdd = step(31.5, aE.x);
         if (mode < 2.5) { float k = drag > .01 ? (1.-exp(-drag*age))/drag : age; p += v*k; vel = v*exp(-drag*age); p.y -= .5*aE.z*age*age; vel.y -= aE.z*age; if (aE.z > .01) p.y = max(p.y, .06); }
         float sz = st ? aS.x : mix(aS.x, aS.y, 1.-(1.-t)*(1.-t)), r = aS.z + (st ? 0. : aS.w*age);
         vec2 q = position.xy; vec4 mv;
@@ -47,13 +53,13 @@ function fxMaterial(map) {
         else if (mode < 2.5) { vec2 a = (viewMatrix*vec4(vel,0.)).xy; float l = length(a); vec2 d = l > 1e-3 ? a/l : vec2(0.,1.); mv = viewMatrix*vec4(p,1.); mv.xy += d*q.y*sz*(1.+l*.16) + vec2(-d.y,d.x)*q.x*sz; }
         else { vec4 a = viewMatrix*vec4(p,1.), b = viewMatrix*vec4(p+v,1.); vec2 d = normalize(b.xy-a.xy+vec2(1e-5,0.)); mv = mix(a,b,q.y+.5); mv.xy += vec2(-d.y,d.x)*q.x*sz; }
         vC = aC; vC.a *= st ? 1. : smoothstep(1., .4, t);
-        vU = (vec2(mod(tile,4.), floor(tile*.25)) + vec2(q.x+.5, .5-q.y))*.25;
+        vU = (vec2(mod(tile,8.), floor(tile*.125)) + vec2(q.x+.5, .5-q.y))*vec2(.125,.25);
         gl_Position = projectionMatrix*mv;
       }`,
     fragmentShader: /* glsl */`
-      uniform sampler2D map; varying vec2 vU; varying vec4 vC; varying float vAdd;
+      uniform sampler2D map; uniform vec3 uDay; varying vec2 vU; varying vec4 vC; varying float vAdd;
       void main(){ vec4 t = texture2D(map, vU); float a = t.a*vC.a; if (a < .004) discard;
-        gl_FragColor = vec4(vC.rgb*t.rgb, 1.);
+        gl_FragColor = vec4(vC.rgb*t.rgb, 1.); if (vAdd < .5) gl_FragColor.rgb *= mix(vec3(1.), uDay, .75);
         #include <colorspace_fragment>
         gl_FragColor = vec4(gl_FragColor.rgb*a, a*(1.-vAdd)); }`,
   });
@@ -79,18 +85,18 @@ class QuadPool {
   reset() { this.i = 0; this.wrapped = false; this.lo = this.n; this.hi = 0; }
 }
 
-const C_ = Object.fromEntries(Object.entries({ white: '#ffffff', fire: '#ff8a1e', ember: '#ffcf4a', red: '#ff3b2f', smoke: '#5b5560', dust: '#cbb893', snow: '#eaf6ff', ice: '#8fe0ff', slime: '#63e03c', toxic: '#b7ff4a', gold: '#ffc02e', honey: '#ffb01f', heal: '#6dff9a', violet: '#b06bff', storm: '#c84bff', pink: '#ff7fae', water: '#c9f4ff', wood: '#a86b3c', ink: '#171019', gourd: '#ff8a1e', sky: '#5fd6e8', leaf: '#7cc142' }).map(([k, v]) => [k, hexLin(v)]));
+const C_ = Object.fromEntries(Object.entries({ white: '#ffffff', fire: '#ff8a1e', ember: '#ffcf4a', red: '#ff3b2f', smoke: '#6a6b7c', dust: '#e6eef8', snow: '#eaf6ff', ice: '#8fe0ff', slime: '#63e03c', toxic: '#b7ff4a', gold: '#ffc02e', honey: '#ffb01f', heal: '#6dff9a', violet: '#b06bff', storm: '#c84bff', pink: '#ff7fae', water: '#d6f3ff', wood: '#a86b3c', ink: '#171019', gourd: '#ff8a1e', sky: '#5fd6e8', leaf: '#7cc142' }).map(([k, v]) => [k, hexLin(v)]));
 const hot = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
 class FX {
   constructor(scene) {
     this.scene = scene; const mat = fxMaterial(fxAtlas()); this.mat = mat; this.trauma = 0; this.shakeK = 1; this.sx = this.sy = 0; this.view = { x: 0, z: 0, r: 26 }; this.detail = 1; this.amb = 0; this.t = 0;
-    this.decals = new QuadPool(160, mat, 2); this.marks = new QuadPool(700, mat, 3); this.parts = new QuadPool(5000, mat, 4); for (const p of [this.decals, this.marks, this.parts]) scene.add(p.mesh);
+    this.prints = new QuadPool(1300, mat, 1); this.printN = 0; scene.add(this.prints.mesh); this.decals = new QuadPool(160, mat, 2); this.marks = new QuadPool(700, mat, 3); this.parts = new QuadPool(5000, mat, 4); for (const p of [this.decals, this.marks, this.parts]) scene.add(p.mesh);
   }
-  clear() { for (const p of [this.decals, this.marks, this.parts]) { p.reset(); p.geo.instanceCount = 0; p.a.aV.array.fill(0); for (const k in p.a) { p.a[k].clearUpdateRanges(); p.a[k].needsUpdate = true; } } this.trauma = 0; }
+  clear() { for (const p of [this.prints, this.decals, this.marks, this.parts]) { p.reset(); p.geo.instanceCount = 0; p.a.aV.array.fill(0); for (const k in p.a) { p.a[k].clearUpdateRanges(); p.a[k].needsUpdate = true; } } this.trauma = 0; }
   near(x, z, pad = 0) { return Math.abs(x - this.view.x) < this.view.r + pad && Math.abs(z - this.view.z) < this.view.r + pad; }
   /** One particle. add: glows. */
-  p(o) { this.parts.put(o.x, o.y, o.z, o.vx || 0, o.vy || 0, o.vz || 0, o.life, o.s0, o.s1 ?? o.s0, o.rot ?? Math.random() * TAU, o.spin || 0, o.c, o.a ?? 1, o.tile + (o.add ? 16 : 0), o.mode || 0, o.g || 0, o.drag || 0); }
+  p(o) { this.parts.put(o.x, o.y, o.z, o.vx || 0, o.vy || 0, o.vz || 0, o.life, o.s0, o.s1 ?? o.s0, o.rot ?? Math.random() * TAU, o.spin || 0, o.c, o.a ?? 1, o.tile + (o.add ? ADD : 0), o.mode || 0, o.g || 0, o.drag || 0); }
   /** A burst sharing one recipe; o.v = speed range, o.up = vertical range, dir/arc = cone. */
   burst(n, x, y, z, o) {
     n = Math.max(1, Math.round(n * this.detail));
@@ -99,14 +105,18 @@ class FX {
       this.p({ x: x + Math.sin(b) * r, y: y + (o.h ? Math.random() * o.h : 0), z: z + Math.cos(b) * r, vx: Math.sin(a) * v, vz: Math.cos(a) * v, vy: o.up ? rand(o.up[0], o.up[1]) : 0, life: rand(o.life[0], o.life[1]), s0: rand(o.s[0], o.s[1]), s1: (o.s1 ?? 0) * rand(0.8, 1.2), spin: o.spin ? rand(-o.spin, o.spin) : 0, c, a: o.a, tile: o.tile, add: o.add, mode: o.mode, g: o.g, drag: o.drag });
     }
   }
+  /** Paw print pressed into the snow. */
+  print(x, z, yaw, side, s) { this.prints.put(x + Math.cos(yaw) * side, 0.032 + (this.printN = (this.printN + 1) % 32) * 0.0006, z - Math.sin(yaw) * side, 0, 0, 0, 34, s, s, yaw + Math.PI, 0, [0.3, 0.4, 0.62], 0.46, TILE.paw, FXM.ground, 0, 0); }
+  /** Camera-facing glint redrawn every frame. */
+  sprite0(x, y, z, s, c, a) { this.marks.put(x, y, z, 0, 0, 0, -1, s, s, 0, 0, c, a, TILE.flare + ADD, FXM.sprite, 0, 0); }
   /** Expanding ring or flash lying on the ground. */
   ring(x, z, s0, s1, c, life = 0.4, a = 1, tile = TILE.shock, y = 0.12) { this.p({ x, y, z, life, s0, s1, c, a, tile, add: true, mode: FXM.ground, rot: 0 }); }
-  glow(x, y, z, s, c, life = 0.16, a = 1) { this.p({ x, y, z, life, s0: s, s1: s * 0.7, c, a, tile: TILE.soft, add: true }); }
+  glow(x, y, z, s, c, life = 0.16, a = 1) { if (s > 1.1) DynLights.add(x, y, z, Math.min(11, 1.6 + s * 1.7), hot(c, 0.62 * a), life * 1.5); this.p({ x, y, z, life, s0: s, s1: s * 0.7, c, a, tile: TILE.soft, add: true }); }
   decal(x, z, s, c, a, tile, life = 14, rot = Math.random() * TAU) { if (this.map && this.map.waterAt(x, z) > 0.02) return; this.decals.put(x, 0.045 + Math.random() * 0.02, z, 0, 0, 0, life, s, s, rot, 0, c, a, tile, FXM.ground, 0, 0); }
   // ---- immediate-mode marks, valid for one frame ----
-  mark(x, z, w, h, rot, c, a, tile, add = true, y = 0.09) { this.marks.put(x, y, z, 0, 0, 0, -1, w, h, rot, 0, c, a, tile + (add ? 16 : 0), FXM.ground, 0, 0); }
-  beam(x, y, z, dx, dy, dz, w, c, a = 1, tile = TILE.streak, add = true) { this.marks.put(x, y, z, dx, dy, dz, -1, w, w, 0, 0, c, a, tile + (add ? 16 : 0), FXM.beam, 0, 0); }
-  sprite(x, y, z, s, rot, c, a, tile, add = true) { this.marks.put(x, y, z, 0, 0, 0, -1, s, s, rot, 0, c, a, tile + (add ? 16 : 0), FXM.sprite, 0, 0); }
+  mark(x, z, w, h, rot, c, a, tile, add = true, y = 0.09) { this.marks.put(x, y, z, 0, 0, 0, -1, w, h, rot, 0, c, a, tile + (add ? ADD : 0), FXM.ground, 0, 0); }
+  beam(x, y, z, dx, dy, dz, w, c, a = 1, tile = TILE.streak, add = true) { this.marks.put(x, y, z, dx, dy, dz, -1, w, w, 0, 0, c, a, tile + (add ? ADD : 0), FXM.beam, 0, 0); }
+  sprite(x, y, z, s, rot, c, a, tile, add = true) { this.marks.put(x, y, z, 0, 0, 0, -1, s, s, rot, 0, c, a, tile + (add ? ADD : 0), FXM.sprite, 0, 0); }
 
   shake(k, x, z) { if (x !== undefined) k *= smooth(20, 4, hyp(x - this.view.x, z - this.view.z)); this.trauma = Math.min(1, Math.max(this.trauma, this.trauma * 0.6 + k)); }
   begin() { this.marks.reset(); }
@@ -114,7 +124,7 @@ class FX {
     this.t += dt; this.trauma = Math.max(0, this.trauma - dt * 1.9); const k = this.trauma ** 2 * this.shakeK, t = this.t * 31;
     this.sx = (noise2(t, 1) - 0.5) * 2 * k; this.sy = (noise2(1, t) - 0.5) * 2 * k; this.sr = (noise2(t, t) - 0.5) * k;
   }
-  flush() { this.decals.flush(); this.marks.flush(); this.parts.flush(); }
+  flush() { this.prints.flush(); this.decals.flush(); this.marks.flush(); this.parts.flush(); }
 
   // ---- recipes ------------------------------------------------------------------------------------------
   boom(x, z, r, kind) {
@@ -123,7 +133,7 @@ class FX {
     this.ring(x, z, r * 0.5, r * 2.25, hot(c2, 1.5), 0.38); this.ring(x, z, r * 0.3, r * 1.7, C_.white, 0.24, 0.6);
     this.burst(16, x, 0.6, z, { v: [r * 0.5, r * 2.2], up: [0.5, 5], life: [0.25, 0.55], s: [r * 0.24, r * 0.42], s1: r * 0.08, c: [hot(c1, 1.5), hot(c2, 1.4), hot(c2, 1)], tile: TILE.smoke, drag: 4, spin: 4, add: !ice });
     this.burst(14, x, 0.5, z, { v: [r * 0.4, r * 1.3], up: [1, 4], life: [0.6, 1.25], s: [r * 0.18, r * 0.3], s1: r * 0.62, c: ice ? C_.snow : slime ? hexLin('#3f8f2c') : smoke ? hexLin('#7a5f94') : [hexLin('#6b5a58'), hexLin('#8c7768')], a: ice ? 0.8 : 0.62, tile: TILE.smoke, drag: 3.5, spin: 1.5 });
-    this.burst(18, x, 0.5, z, { v: [4, 15], up: [2, 10], life: [0.35, 0.8], s: [0.1, 0.2], s1: 0.02, c: hot(c1, 1.8), tile: TILE.spark, mode: FXM.stretch, g: 17, drag: 1, add: true });
+    this.burst(12, x, 0.4, z, { v: [r * 0.6, r * 2], up: [2, 6], life: [0.5, 1], s: [0.2, 0.36], s1: 0.12, c: C_.snow, a: 0.9, tile: TILE.smoke, g: 11, drag: 1.4, spin: 3 }); this.burst(18, x, 0.5, z, { v: [4, 15], up: [2, 10], life: [0.35, 0.8], s: [0.1, 0.2], s1: 0.02, c: hot(c1, 1.8), tile: TILE.spark, mode: FXM.stretch, g: 17, drag: 1, add: true });
     if (!smoke) this.decal(x, z, r * 1.9, slime ? hexLin('#4a8f1f') : ice ? hexLin('#dff3ff') : C_.ink, slime ? 0.5 : 0.62, slime ? TILE.splat : TILE.scorch, 12);
   }
   chunks(x, y, z, c, n = 10, k = 1) { this.burst(n, x, y, z, { v: [1.5, 6 * k], up: [2.5, 7 * k], life: [0.5, 1.05], s: [0.13, 0.3], s1: 0.06, c, tile: TILE.chunk, g: 20, drag: 0.8, spin: 11, h: 0.4 }); }
@@ -132,21 +142,21 @@ class FX {
   plusses(x, z, n = 7) { this.burst(n, x, 0.4, z, { v: [0.1, 0.8], up: [1.2, 2.6], life: [0.6, 1.1], s: [0.22, 0.34], s1: 0.1, c: C_.heal, tile: TILE.plus, r: 0.7, h: 0.8, drag: 0.8 }); }
   confetti(x, z) { this.burst(70, x, 1.2, z, { v: [1, 7], up: [6, 13], life: [1.6, 3], s: [0.16, 0.28], s1: 0.12, c: [C_.gold, C_.red, C_.sky, C_.heal, C_.violet, C_.pink], tile: TILE.chunk, g: 6, drag: 1.4, spin: 9 }); }
   lightning(x, z) {
-    let px = x + rand(-1.5, 1.5), py = 15, pz = z - 3; for (let i = 0; i < 9; i++) { const k = (i + 1) / 9, nx = lerp(px, x, k) + rand(-1, 1) * (1 - k) * 1.6, ny = 15 * (1 - k), nz = lerp(pz, z, k) + rand(-1, 1) * (1 - k); for (const [w, c, l] of [[1.5, hot(C_.storm, 0.9), 0.24], [0.34, [2, 1.7, 2.2], 0.17]]) this.parts.put(px, py, pz, nx - px, ny - py, nz - pz, l, w, w * 0.3, 0, 0, c, 1, TILE.spark + 16, FXM.beam, 0, 0); px = nx; py = ny; pz = nz; }
+    let px = x + rand(-1.5, 1.5), py = 15, pz = z - 3; for (let i = 0; i < 9; i++) { const k = (i + 1) / 9, nx = lerp(px, x, k) + rand(-1, 1) * (1 - k) * 1.6, ny = 15 * (1 - k), nz = lerp(pz, z, k) + rand(-1, 1) * (1 - k); for (const [w, c, l] of [[1.5, hot(C_.storm, 0.9), 0.24], [0.34, [2, 1.7, 2.2], 0.17]]) this.parts.put(px, py, pz, nx - px, ny - py, nz - pz, l, w, w * 0.3, 0, 0, c, 1, TILE.spark + ADD, FXM.beam, 0, 0); px = nx; py = ny; pz = nz; }
     this.glow(x, 1, z, 9, hot(C_.storm, 1.3), 0.26); this.ring(x, z, 1, 5.8, hot(C_.storm, 1.6), 0.4); this.sparks(x, 0.4, z, undefined, hot(C_.storm, 2), 16, 0.8, 13); this.decal(x, z, 4.2, C_.ink, 0.7, TILE.scorch, 12); this.puff(x, z, C_.smoke, 7, 1, 4);
   }
 
-  /** Drifting leaves, snow, pollen, fireflies and dust, chosen by the biome around the camera. */
+  /** Little things in the air on top of the snowfall: spindrift, ice glitter, sugar dust, aurora motes, and glints on lanterns. */
   ambient(dt, map, wv, rate = 1) {
-    this.amb += dt * 15 * this.detail * rate; const V = this.view;
+    this.amb += dt * 13 * this.detail * rate; const V = this.view;
     while (this.amb > 1) {
-      this.amb--; const x = V.x + rand(-19, 19), z = V.z + rand(-17, 13), b = map.shore(x, z) < 0 ? -1 : map.biome(x, z);
-      if (b === BIOME.SNOW) { for (let i = 0; i < 2; i++) this.p({ x: x + rand(-3, 3), y: rand(5, 11), z: z + rand(-3, 3), vx: rand(0.4, 1.6), vy: rand(-2, -1.1), vz: rand(-0.4, 0.4), life: rand(4, 5.5), s0: rand(0.08, 0.17), s1: 0.09, c: C_.white, a: 0.9, tile: TILE.soft }); }
-      else if (b === BIOME.GLOW) this.p({ x, y: rand(0.3, 2.6), z, vx: rand(-0.4, 0.4), vy: rand(0.05, 0.4), vz: rand(-0.4, 0.4), life: rand(2.5, 5), s0: rand(0.14, 0.26), s1: 0.04, c: hot(pick([C_.toxic, C_.sky, C_.pink]), 1.5), a: 0.9, tile: TILE.soft, add: true });
-      else if (b === BIOME.DUNE) { if (Math.random() < 0.5) this.p({ x: x - 4, y: rand(0.2, 1.4), z, vx: rand(2.5, 5), vy: rand(0, 0.3), vz: rand(-0.4, 0.4), life: rand(1.6, 2.8), s0: rand(0.8, 1.5), s1: rand(2.2, 3.4), c: hexLin('#f0d6a0'), a: 0.1, tile: TILE.smoke, spin: 0.4 }); }
-      else if (b === BIOME.PINE) { if (Math.random() < 0.55) this.p({ x, y: rand(3, 6), z, vx: rand(0.2, 1), vy: -rand(0.5, 0.9), vz: rand(-0.4, 0.4), life: rand(4, 6), s0: 0.17, s1: 0.13, c: hexLin(pick(['#5da356', '#c98f3e', '#8fae4a'])), tile: TILE.leaf, spin: rand(-2.5, 2.5) }); }
-      else if (b === BIOME.MEADOW) this.p(Math.random() < 0.3 ? { x, y: rand(3, 6), z, vx: rand(0.3, 1.3), vy: -rand(0.5, 0.9), vz: rand(-0.4, 0.4), life: rand(4, 6), s0: 0.2, s1: 0.15, c: hexLin(pick(['#a6dd4f', '#ffd45e', '#ff9ab8'])), tile: TILE.leaf, spin: rand(-2.5, 2.5) } : { x, y: rand(0.4, 2.8), z, vx: rand(0.1, 0.7), vy: rand(-0.1, 0.2), vz: rand(-0.3, 0.3), life: rand(3, 5), s0: rand(0.06, 0.12), s1: 0.05, c: hexLin('#fff3c0'), a: 0.75, tile: TILE.soft, add: true });
+      this.amb--; const x = V.x + rand(-19, 19), z = V.z + rand(-17, 13), sh = map.shore(x, z), b = sh < 0 ? -1 : map.biome(x, z), q = Math.random();
+      if (q < 0.22 || b === BIOME.SNOW && q < 0.5) this.p({ x: x - 4, y: rand(0.15, 0.7), z, vx: rand(2.6, 5), vy: rand(0, 0.25), vz: rand(0.2, 1.1), life: rand(1.6, 2.8), s0: rand(1.2, 2.2), s1: rand(3, 4.6), c: C_.snow, a: b === BIOME.SNOW ? 0.3 : 0.17, tile: TILE.drift, spin: 0.15, rot: rand(-0.3, 0.3) });
+      else if (b === BIOME.GLOW) this.p({ x, y: rand(0.3, 2.6), z, vx: rand(-0.4, 0.4), vy: rand(0.05, 0.4), vz: rand(-0.4, 0.4), life: rand(2.5, 5), s0: rand(0.14, 0.26), s1: 0.04, c: hot(pick([C_.toxic, C_.sky, C_.violet]), 1.7), a: 0.9, tile: TILE.soft, add: true });
+      else if (b === BIOME.PINE && q < 0.5) this.p({ x, y: rand(3, 6), z, vx: rand(0.2, 1), vy: -rand(0.5, 0.9), vz: rand(-0.4, 0.4), life: rand(4, 6), s0: 0.15, s1: 0.11, c: hexLin(pick(['#3f8a63', '#c98f3e', '#2f6f52'])), tile: TILE.leaf, spin: rand(-2.5, 2.5) });
+      else this.p({ x, y: rand(0.4, 2.8), z, vx: rand(0.1, 0.7), vy: rand(-0.3, 0.05), vz: rand(-0.3, 0.3), life: rand(1.6, 3.4), s0: rand(0.1, 0.2), s1: 0.03, c: hot(b === BIOME.DUNE ? C_.gold : C_.ice, 1.5), a: 0.8, tile: q < 0.7 ? TILE.star : TILE.flare, add: true, spin: rand(-2, 2) });
     }
+    for (const l of wv.lamps) if (this.near(l.x, l.z)) this.sprite0(l.x, l.y, l.z, l.s * (0.94 + 0.06 * Math.sin(this.t * 5 + l.x)), l.c, 0.5 * U.uWarmK.value);
     for (const f of wv.fires) if (this.near(f.x, f.z)) { if (Math.random() < dt * 26) this.burst(1, f.x, 0.25, f.z, { v: [0, 0.4], up: [1.2, 2.4], life: [0.35, 0.7], s: [0.35, 0.6], s1: 0.08, c: [hot(C_.fire, 1.6), hot(C_.ember, 1.5)], tile: TILE.smoke, add: true, spin: 2, r: 0.16 }); if (Math.random() < dt * 5) this.burst(1, f.x, 1.2, f.z, { v: [0.1, 0.5], up: [1, 1.7], life: [1.6, 2.6], s: [0.3, 0.45], s1: 1.4, c: hexLin('#8b8791'), a: 0.24, tile: TILE.smoke, spin: 0.5 }); this.mark(f.x, f.z, 5.5, 5.5, 0, C_.fire, 0.16 + noise2(this.t * 7, f.x) * 0.1, TILE.soft); }
     for (const r of wv.roofs) if (r.k > 0.5 && this.near(r.smoke.x, r.smoke.z) && Math.random() < dt * 5) this.p({ x: r.smoke.x, y: r.smoke.y - 0.2, z: r.smoke.z, vx: rand(0.2, 0.7), vy: rand(0.8, 1.3), vz: rand(-0.15, 0.15), life: rand(2, 3.2), s0: 0.35, s1: 1.7, c: hexLin('#e9e6e2'), a: 0.36, tile: TILE.smoke, spin: 0.5 });
   }

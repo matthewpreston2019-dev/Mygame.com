@@ -1,5 +1,7 @@
 // Ties everything together: boot, state machine, camera, match flow, rewards and the frame loop.
 const CAM = { y: 21, z: 15.5, fov: 33 };
+/** The simulation always advances in equal ticks; drawing blends between the last two, so physics never depends on the frame rate. */
+const STEP = 1 / 120;
 const MENU_GUN = { ruko: 'scatter', magnus: 'hammer', torva: 'hammer', glib: 'gourd', isolde: 'longfang', thistle: 'hive', moxie: 'rattle', snagg: 'scatter' };
 const ABILITY_POSE = { ruko: 'dash', magnus: 'slam', torva: 'charge', glib: 'leap', isolde: 'fly', thistle: 'quills', moxie: 'vanish', snagg: 'roll' };
 const nextFrame = () => new Promise(r => { let done = false; const f = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(f); setTimeout(f, 80); });
@@ -9,37 +11,39 @@ class Game {
   constructor() {
     const $ = id => document.getElementById(id); this.save = Save.load(); this.state = 'loading'; this.paused = false; this.busy = true; this.loadEl = $('loading'); this.gl = $('gl');
     this.stage = new Stage(this.gl); this.ov = new Overlay($('ov')); this.audio = new AudioEngine(this.save.settings); this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(CAM.fov, 1, 1, 260);
-    this.thumbs = new Thumbs(this.stage); this.input = new Input(this); this.hud = new Hud(this); this.menus = new Menus(this); this.focus = { x: 0, z: 0 }; this.kickX = this.kickZ = 0; this.close = 0; this.orbit = 0; this.slowT = this.deathSlow = 0; this.shift = { x: 0, y: 0 }; this.ft = 1 / 60; this.govT = 0; this.drops = 0; this.last = 0; this.par = { x: 0, y: 0 };
+    this.thumbs = new Thumbs(this.stage); this.input = new Input(this); this.hud = new Hud(this); this.menus = new Menus(this); this.focus = { x: 0, z: 0 }; this.kickX = this.kickZ = 0; this.close = 0; this.orbit = 0; this.slowT = this.deathSlow = 0; this.acc = 0; this.shift = { x: 0, y: 0 }; this.ft = 1 / 60; this.govT = 0; this.drops = 0; this.last = 0; this.par = { x: 0, y: 0 };
     addEventListener('resize', () => this.resize()); addEventListener('blur', () => { if (!this.input.touch) this.pause(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { this.pause(); this.audio.suspend(); } else this.audio.unlock(); });
     this.gl.addEventListener('pointerdown', e => { if (this.state === 'menu') this.drag = { id: e.pointerId, x: e.clientX, yaw: this.heroYaw }; }); addEventListener('pointermove', e => { if (this.drag && e.pointerId === this.drag.id) this.heroYaw = this.drag.yaw + (e.clientX - this.drag.x) * 0.012; }); addEventListener('pointerup', () => { this.drag = null; });
-    this.frame = this.frame.bind(this);
+    this.pacer = new Pacer(now => this.frame(now)); this.perf = new Perf(this);
   }
   get playing() { return (this.state === 'play' || this.state === 'count') && !this.paused; }
 
   // ---- loading ------------------------------------------------------------------------------------------
-  bar(k) { document.getElementById('loadbar').style.transform = `scaleX(${k.toFixed(3)})`; }
+  bar(k) { document.getElementById('loadbar').style.transform = `translateX(${((k - 1) * 100).toFixed(1)}%)`; }
   tip() { document.getElementById('tip').textContent = pick(TIPS); }
   /** Runs a build generator in slices so the loading screen keeps animating. */
   async run(gen, a, b) { let t = performance.now(); for (const k of gen) if (performance.now() - t > 14) { this.bar(lerp(a, b, k)); await nextFrame(); t = performance.now(); } this.bar(b); }
   async boot() {
-    contourTexture(); this.tip(); this.bar(0.02); await Save.sync(); try { await Promise.all([document.fonts.load('20px "Rammetto One"'), document.fonts.load('800 16px Figtree')]); } catch { /* system fonts will do */ } await nextFrame();
+    festiveUI(); this.tip(); this.bar(0.02); await Save.sync(); try { await Promise.all([document.fonts.load('20px "Rammetto One"'), document.fonts.load('800 16px Figtree')]); } catch { /* system fonts will do */ } hangLogo(); await nextFrame();
     const s = this.save; if (!HEROES[s.hero] || !s.unlocked.includes(s.hero)) s.hero = 'ruko'; const order = HERO_IDS.map(id => [id, 'base']), mine = [s.hero, this.menus.skinOf(s.hero)]; for (const id of HERO_IDS) for (const k of HEROES[id].skins) if (k.id !== 'base') order.push([id, k.id]); order.sort((a, b) => (b[0] === mine[0] && b[1] === mine[1]) - (a[0] === mine[0] && a[1] === mine[1])); HeroLab.start(order);
     this.applyQuality(); this.applySettings(); await this.newArena(0.05, 0.72);
     const bases = () => HERO_IDS.filter(id => HeroLab.ready(id)).length; while (bases() < HERO_IDS.length || !HeroLab.ready(...mine)) { if (HeroLab.failed) HeroLab.sculptOne(true) || heroGeometry(...mine); this.bar(0.72 + 0.2 * bases() / HERO_IDS.length); await nextFrame(); }
     for (const id of HERO_IDS) { this.thumbs.hero(id); await nextFrame(); } this.thumbs.hero(...mine); for (const id of [...GUN_IDS, 'claws']) this.thumbs.weapon(id, 0); for (const k of ['honey', 'armor', 'shard']) this.thumbs.pickup(k); this.bar(0.97);
-    HeroLab.listeners.push(() => { if (this.want && HeroLab.ready(...this.want)) { const w = this.want; this.want = null; this.showHero(w[0], w[1]); } }); this.state = 'menu'; this.arena.mood(1); this.menus.show('menu'); this.audio.music('menu'); this.resize(); this.last = performance.now(); requestAnimationFrame(this.frame); await nextFrame(); await nextFrame(); this.bar(1); await wait(160); this.uncover(); this.busy = false;
+    HeroLab.listeners.push(() => { if (this.want && HeroLab.ready(...this.want)) { const w = this.want; this.want = null; this.showHero(w[0], w[1]); } }); this.state = 'menu'; this.arena.mood(1); this.menus.show('menu'); this.audio.music('menu'); this.resize(); this.last = performance.now(); this.pacer.start(); await nextFrame(); await nextFrame(); this.bar(1); await wait(160); this.uncover(); this.busy = false; setTimeout(() => Band.load(), 400);
   }
   async newArena(a, b) { if (this.arena) this.arena.destroy(); this.arena = null; await nextFrame(); const seed = this.seed || 1 + Math.floor(Math.random() * 1e6); this.arena = new Arena(this.stage, this.scene, seed); this.arenaUsed = false; this.applySettings(); await this.run(this.arena.build(), a, b); }
   async cover(quick = true) { this.tip(); this.bar(0); this.loadEl.classList.toggle('quick', quick); this.loadEl.classList.remove('done'); await wait(quick ? 420 : 560); }
   uncover() { this.loadEl.classList.add('done'); }
-  applyQuality() { const q = this.save.settings.quality; this.stage.scaleK = 1; this.drops = 0; this.stage.setQuality(q === 'auto' ? Stage.guess() : q); if (this.arena) { this.arena.fx.detail = this.stage.o.fx; this.arena.lights.setMap(this.stage.o.shadow); } this.resize(); }
-  applySettings() { const s = this.save.settings; if (this.arena) this.arena.fx.shakeK = s.shake; if (this.view) this.view.numbers = s.numbers; }
+  applyQuality() { this.drops = 0; const again = this.stage.configure(this.save.settings); if (this.arena) { this.arena.fx.detail = this.stage.fx; this.arena.lights.apply(this.stage); } this.pacer.set(this.save.settings); this.resize(); this.perf.quiet = 30; return again; }
+  applySettings() { const s = this.save.settings; if (this.arena) this.arena.fx.shakeK = s.shake; if (this.view) this.view.numbers = s.numbers; this.perf.apply(s); }
+  /** Regrows the island after a change of graphics quality in the menu. */
+  async rebuild() { if (this.busy) return; this.busy = true; await this.cover(); this.building = true; await this.newArena(0.02, 0.96); this.arena.mood(1); this.building = false; this.last = performance.now(); await nextFrame(); await nextFrame(); this.bar(1); this.uncover(); this.busy = false; }
   toggleMute() { const s = this.save.settings; s.muted = !s.muted; this.audio.applyVolumes(); Save.write(); this.menus.muteIcon(); if (this.playing) this.hud.banner(s.muted ? 'Sound off' : 'Sound on', '', 0.8); }
   resize() { this.stage.resize(); this.cam.aspect = this.stage.aspect; this.ov.resize(this.stage.w, this.stage.h, devicePixelRatio || 1); const a = this.stage.aspect; this.zoom = clamp(1.32 / Math.min(1.32, a), 1, 1.42); this.viewR = clamp(9.2 * Math.max(a, 1.05) * this.zoom + 4, 16, 27); this.input.paint(); }
-  /** Lowers internal resolution when frames run long, and carefully raises it again once. */
+  /** Automatic quality only: trims the render scale when the graphics card cannot keep 60 FPS, and carefully restores it. */
   governor(dt) {
-    if (this.save.settings.quality !== 'auto' || document.hidden) return; this.ft = lerp(this.ft, dt, 0.06); this.govT += dt; if (this.govT < 1.4) return; const S = this.stage;
-    if (this.ft > 1 / 46) { this.govT = 0; if (S.scaleK > 0.56) { S.scaleK = Math.max(0.55, S.scaleK - 0.15); this.drops++; S.resize(); } else if (this.arena && this.arena.fx.detail > 0.45) { this.arena.fx.detail = 0.4; this.arena.lights.setMap(1024); } } else if (this.ft < 1 / 57 && S.scaleK < 1 && this.drops < 3 && this.govT > 9) { this.govT = 0; S.scaleK = Math.min(1, S.scaleK + 0.15); S.resize(); }
+    if (this.save.settings.quality !== 'auto' || document.hidden) return; this.ft = lerp(this.ft, dt, 0.06); this.govT += dt; if (this.govT < 1.4) return; const S = this.stage, goal = Math.min(60, this.pacer.limit || 60);
+    if (this.ft > 1 / (goal * 0.8)) { this.govT = 0; if (S.autoK > 0.56) { S.autoK = Math.max(0.55, S.autoK - 0.15); this.drops++; S.resize(); } else if (this.arena && this.arena.fx.detail > 0.45) this.arena.fx.detail = 0.4; } else if (this.ft < 1 / (goal * 0.96) && S.autoK < 1 && this.drops < 3 && this.govT > 9) { this.govT = 0; S.autoK = Math.min(1, S.autoK + 0.15); S.resize(); }
   }
 
   // ---- menu stage ---------------------------------------------------------------------------------------
@@ -48,35 +52,36 @@ class Game {
   }
   flourish() { this.actT = 0.0001; this.audio.ui('ability_' + this.hero.id, 0.55); }
   menuFrame(dt) {
+    this.audio.wind(0.16);
     const A = this.arena, s = A.spot, m = this.hero, fx = A.fx, W = this.stage.w, H = this.stage.h, wide = this.stage.aspect, sel = this.menus.screen === 'heroes', port = wide < 0.9; U.uTime.value += dt; U.uZone.value.w = damp(U.uZone.value.w, 0, 5, dt); const t = U.uTime.value; if (!m) return;
-    if (!this.drag) this.heroYaw = damp(this.heroYaw, 0.22 + Math.sin(t * 0.35) * 0.12, 1.6, dt); const pose = { yaw: s.yaw + this.heroYaw, vx: 0, vz: 0, aim: false, swing: -1, swingN: 0, reload: -1 }; let act = 0; if (this.actT) { act = this.actT += dt / 0.95; if (act >= 1) this.actT = 0; else { pose.act = ABILITY_POSE[m.id]; pose.actT = act; } }
+    if (!this.drag) this.heroYaw = damp(this.heroYaw, 0.22 + Math.sin(t * 0.35) * 0.12, 1.6, dt); const pose = { yaw: s.yaw + this.heroYaw, vx: 0, vz: 0, aim: false, swing: -1, swingN: 0, reload: -1, idle: !sel }; if (this.moodT > 0) { this.moodT -= dt; pose[this.glad ? 'dance' : 'sad'] = true; } let act = 0; if (this.actT) { act = this.actT += dt / 0.95; if (act >= 1) this.actT = 0; else { pose.act = ABILITY_POSE[m.id]; pose.actT = act; } }
     m.update(dt, pose); const g = A.map.height(s.x, s.z); m.group.position.set(s.x, Math.max(0, g * 0) + (pose.act === 'leap' ? Math.sin(act * Math.PI) * 1.1 : 0), s.z);
     const tx = this.input.touch ? 0 : (this.input.mx / W - 0.5), ty = this.input.touch ? 0 : (this.input.my / H - 0.5); this.par.x = damp(this.par.x, tx, 3, dt); this.par.y = damp(this.par.y, ty, 3, dt); const big = { magnus: 1.16, torva: 1.14, snagg: 1.08 }[m.id] || 1, D = (port ? (sel ? 10.4 : 11.4) : sel ? 6.9 : 7.7) * lerp(1, big, 0.6); this.menuD = damp(this.menuD || D, D, 5, dt); const a = s.yaw + Math.sin(t * 0.16) * 0.03 + this.par.x * 0.12;
     this.cam.position.set(s.x + Math.sin(a) * this.menuD, 2.05 - this.par.y * 0.5, s.z + Math.cos(a) * this.menuD); this.cam.lookAt(s.x, 1.12, s.z);
     const wantX = port ? 0 : sel ? (document.getElementById('heroInfo').offsetWidth - document.getElementById('heroGrid').offsetWidth) / 2 : W * -0.03, wantY = port ? H * (sel ? 0.235 : 0.03) : H * 0.02; this.shift.x = damp(this.shift.x, wantX, 6, dt); this.shift.y = damp(this.shift.y, wantY, 6, dt); this.cam.setViewOffset(W, H, this.shift.x, this.shift.y, W, H);
     fx.view.x = s.x; fx.view.z = s.z; fx.view.r = 22; fx.begin(); fx.mark(s.x, s.z, 2.1, 2.1, 0, C_.ink, 0.42, TILE.soft, false, 0.05); fx.mark(s.x, s.z, 2.9, 2.9, 0, hexLin(HEROES[m.id].accent), 0.4, TILE.ring); if (this.heroPop > 0) { this.heroPop = 0; fx.ring(s.x, s.z, 0.5, 3.6, hot(hexLin(HEROES[m.id].accent), 1.4), 0.4); fx.burst(10, s.x, 0.6, s.z, { v: [1, 3], up: [2, 5], life: [0.5, 0.9], s: [0.16, 0.28], s1: 0.03, c: hot(hexLin(HEROES[m.id].accent), 1.5), tile: TILE.star, g: 8, spin: 6, add: true }); }
-    fx.ambient(dt, A.map, A.wv, 0.8); if (Math.random() < dt * 9) fx.p({ x: s.x + rand(-5, 5), y: rand(0.2, 2.6), z: s.z + rand(-5, 5), vx: rand(-0.3, 0.3), vy: rand(-0.1, 0.35), vz: rand(-0.3, 0.3), life: rand(2.5, 4.5), s0: rand(0.07, 0.14), s1: 0.03, c: hot(C_.gold, 1.7), tile: TILE.soft, add: true }); if (Math.random() < dt * 7) fx.p({ x: s.fire.x + rand(-0.3, 0.3), y: 0.7, z: s.fire.z + rand(-0.3, 0.3), vx: rand(-0.3, 0.6), vy: rand(1.2, 2.4), vz: rand(-0.3, 0.3), life: rand(1.2, 2.4), s0: 0.09, s1: 0.02, c: hot(C_.fire, 2), tile: TILE.soft, add: true });
+    DynLights.update(dt, s.x, s.z); A.snow.update(dt, s.x, s.z, 1.15 * this.stage.fx, true); fx.ambient(dt, A.map, A.wv, 0.8); if (Math.random() < dt * 9) fx.p({ x: s.x + rand(-5, 5), y: rand(0.2, 2.6), z: s.z + rand(-5, 5), vx: rand(-0.3, 0.3), vy: rand(-0.1, 0.35), vz: rand(-0.3, 0.3), life: rand(2.5, 4.5), s0: rand(0.07, 0.14), s1: 0.03, c: hot(C_.gold, 1.7), tile: TILE.soft, add: true });
     A.wv.update(dt, s); A.lights.follow(s.x, s.z); fx.update(dt); fx.flush(); U.uPush.value.set(s.x, s.z, 1); this.audio.ear.x = s.x; this.audio.ear.z = s.z; syncCamera(this.cam); this.stage.render(this.scene, this.cam); this.ov.begin(this.cam);
   }
 
   // ---- match flow ---------------------------------------------------------------------------------------
   async play() {
-    if (this.busy) return; this.busy = true; this.audio.unlock(); await this.cover(); this.building = true; this.endMatch(); this.menus.show(null); if (this.arenaUsed) await this.newArena(0.02, 0.8); this.arenaUsed = true; this.dropHero(); this.arena.mood(0); this.cam.clearViewOffset(); this.audio.music('battle'); this.audio.intensity(0);
+    if (this.busy) return; this.busy = true; this.audio.unlock(); await this.cover(); this.building = true; this.endMatch(); this.menus.show(null); if (this.arenaUsed) await this.newArena(0.02, 0.8); this.arenaUsed = true; this.menus.dirtyWorld = false; this.dropHero(); this.arena.mood(0); this.cam.clearViewOffset(); this.audio.music('battle'); this.audio.intensity(0);
     const s = this.save, w = this.world = new World({ map: this.arena.map, hero: s.hero, skin: this.menus.skinOf(s.hero), name: s.name, difficulty: s.settings.difficulty, skinFor: id => HeroLab.anySkin(id) }), P = w.player; this.view = new MatchView(this.arena, w, this.audio, this.hooks()); this.view.numbers = s.settings.numbers; await this.run(this.view.build(), 0.8, 0.98);
-    this.result = null; this.paused = false; this.focus = { x: P.x, z: P.z }; this.close = 1; this.orbit = 0; this.slowT = this.deathSlow = 0; this.countT = 3.6; this.countN = 4; this.calm = 0; this.kills = 0; this.lastKill = -9; this.input.release(); this.input.q = {}; this.hud.start(w, this.view); this.gl.classList.add('aiming'); this.state = 'count'; this.last = performance.now(); this.building = false; this.matchFrame(1e-4); await nextFrame(); await nextFrame(); this.bar(1); this.uncover(); this.busy = false;
-    if (!s.seenHelp) { s.seenHelp = true; Save.write(); this.hud.banner('Break crates, find a weapon', this.input.touch ? 'Drag left to move, right to aim. Tap your portrait for your ability.' : 'WASD to move, mouse to aim and fire, Space for your ability', 5); }
+    this.result = null; this.paused = false; this.focus = { x: P.x, z: P.z }; this.close = 1; this.orbit = 0; this.slowT = this.deathSlow = 0; this.countT = 3.6; this.countN = 4; this.calm = 0; this.kills = 0; this.lastKill = -9; this.acc = 0; this.day = 0; this.input.release(); this.input.q = {}; this.hud.start(w, this.view); this.gl.classList.add('aiming'); this.state = 'count'; this.last = performance.now(); this.building = false; this.matchFrame(1e-4); await nextFrame(); await nextFrame(); this.bar(1); this.uncover(); this.busy = false;
+    if (!s.seenHelp) { s.seenHelp = true; Save.write(); this.hud.banner('Open presents, find a weapon', this.input.touch ? 'Drag left to move, right to aim. Tap your portrait for your ability.' : 'WASD to move, mouse to aim and fire, Space for your ability', 5); }
   }
   dropHero() { if (this.hero) { this.scene.remove(this.hero.group); this.hero.mat.dispose(); this.hero.wmat.dispose(); this.hero.mesh.skeleton.dispose(); this.hero = null; this.heroKey = ''; } }
   endMatch() { if (this.view) this.view.destroy(); this.view = this.world = null; this.hud.stop(); this.gl.classList.remove('aiming'); this.menus.close(); this.paused = false; this.audio.muffle(false); this.ov.nums = []; }
-  async toMenu() { if (this.busy) return; this.busy = true; await this.cover(); this.endMatch(); this.arena.mood(1); this.state = 'menu'; this.menus.show('menu'); this.audio.music('menu'); this.last = performance.now(); await nextFrame(); await nextFrame(); this.uncover(); this.busy = false; }
+  async toMenu() { if (this.busy) return; this.busy = true; const r = this.result; await this.cover(); this.endMatch(); this.arena.mood(1); this.moodT = r ? 5 : 0; this.glad = r && r.win; this.state = 'menu'; this.menus.show('menu'); this.audio.music('menu'); this.last = performance.now(); await nextFrame(); await nextFrame(); this.uncover(); this.busy = false; }
   pause() { if (!this.playing || this.busy || this.menus.modal) return; this.paused = true; this.input.release(); this.gl.classList.remove('aiming'); this.audio.muffle(true); this.menus.pause(); }
   resume() { if (!this.paused) return; this.paused = false; this.gl.classList.add('aiming'); this.audio.muffle(false); this.input.q = {}; this.last = performance.now(); }
   escape() { if (this.busy) return; if (this.menus.modal) this.menus.dismiss(); else if (this.playing) this.pause(); else if (this.state === 'spec') this.showResults(); else if (this.menus.screen === 'heroes') this.menus.show('menu'); }
   hooks() {
     const H = this.hud, W = () => this.world; return {
       kick: (a, k) => { this.kickX -= Math.sin(a) * k * 0.55; this.kickZ -= Math.cos(a) * k * 0.55; }, number: (t, n, kind) => this.ov.number(t, n, kind), confirm: d => { if (!d.o.dot) H.hitT = 1; this.heat(5); }, hurt: d => { H.hurtK = Math.min(0.9, (H.hurtK || 0) + d.dmg / 1400); this.heat(5); if (this.input.touch && navigator.vibrate && !d.o.dot) navigator.vibrate(18); },
-      slow: t => { this.slowT = Math.max(this.slowT, t); }, denied: () => { const b = H.e.btnAbility; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); }, supply: () => H.banner('Supply crate incoming', 'Follow the gold marker', 2.6),
-      zone: d => { if (d.mode === 'shrink') { this.audio.ui('zone_horn', 0.7); H.banner(d.phase >= 4 ? 'The last ring is closing' : 'The storm is moving', 'Get inside the white ring', 2.6); } }, pickup: () => {},
+      slow: t => { this.slowT = Math.max(this.slowT, t); }, denied: () => { const b = H.e.btnAbility; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); }, supply: () => H.banner('Golden present incoming', 'Follow the gold marker', 2.6),
+      zone: d => { if (d.mode === 'shrink') { this.audio.ui('zone_horn', 0.7); H.banner(d.phase >= 4 ? 'The last ring is closing' : 'The blizzard is moving', 'Get inside the white ring', 2.6); } }, pickup: () => {},
       kill: d => {
         const w = W(), P = w.player; H.feed(d); if (d.t === P) return this.lose(); if (d.by === P && P.alive) { H.killT = 1; const quick = w.time - this.lastKill < 6; this.kills = quick ? this.kills + 1 : 1; this.lastKill = w.time; H.banner(['', `${d.t.name} is out`, 'Double takedown!', 'Triple takedown!', 'Rampage!'][Math.min(4, this.kills)], '', 1.5); }
         if (P.alive && !w.over && [10, 5, 3, 2].includes(w.alive)) { H.banner({ 10: 'Ten animals left', 5: 'Five animals left', 3: 'Final three', 2: 'One rival left' }[w.alive], '', 1.8); }
@@ -106,14 +111,18 @@ class Game {
     if (this.state === 'count' && !this.paused) { this.countT -= dt; const n = Math.ceil(this.countT / 0.9); if (n < this.countN && n >= 0) { this.countN = n; if (n > 0) { this.hud.count(n); this.audio.ui('count', 0.8); } else { this.hud.count('Go!', true); this.audio.ui('go', 0.9); w.live = true; I.q = {}; this.state = 'play'; } } }
     if (this.slowT > 0) { this.slowT -= dt; sdt *= 0.08; } else if (this.deathSlow > 0) { this.deathSlow -= dt; sdt *= 0.3; }
     if (P.alive && (playing || this.state === 'count') && !this.paused) { I.apply(P, this.cam, dt); if (this.state === 'count') Object.assign(P.ctl, { mx: 0, mz: 0, fire: false, ability: false, heal: false, reload: false, pickup: false, slot: -1 }); } else if (P.alive) { Object.assign(P.ctl, { mx: 0, mz: 0, fire: false, ability: false }); if (this.state !== 'play' && this.state !== 'count') { P.ctl.ax = P.x + Math.sin(this.orbit) * 5; P.ctl.az = P.z + Math.cos(this.orbit) * 5; } }
-    const n = Math.max(1, Math.ceil(sdt * 60 - 0.25)); if (sdt > 0) for (let i = 0; i < n && this.world; i++) w.step(sdt / n); v.aiming = !I.touch || !!I.guide;
+    const PF = this.perf; PF.mark('other'); if (sdt > 0) { this.acc = Math.min(this.acc + sdt, STEP * 14); while (this.acc >= STEP) { this.acc -= STEP; w.remember(); w.step(STEP); } } PF.mark('sim'); w.blend(this.acc / STEP); v.aiming = !I.touch || !!I.guide;
     // state timers
     if (this.state === 'dead' || this.state === 'won') { this.stateT -= dt; if (this.state === 'won') { this.confT -= dt; if (this.confT <= 0) { this.confT = 0.7; fx.confetti(P.x + rand(-2, 2), P.z + rand(-2, 2)); } } if (this.stateT <= 0) this.showResults(); } if (this.state === 'results' && this.result.win) { this.confT -= dt; if (this.confT <= 0) { this.confT = 1.6; fx.confetti(P.x + rand(-2.5, 2.5), P.z + rand(-2.5, 2.5)); } } if (this.state === 'spec' && this.specEnd > 0 && (this.specEnd -= dt) <= 0) this.showResults();
-    const S = this.subject(); this.moveCamera(dt, S, P);
+    const S = this.subject(); this.moveCamera(dt, S, P); this.weather(sdt, w);
     fx.view.r = this.viewR; fx.begin(); v.update(sdt, this.focus); if (P.alive && (playing || this.state === 'count')) v.drawAim(P, I.touch && I.guide); fx.update(sdt || 1e-5); fx.flush(); this.audio.ear.x = this.focus.x; this.audio.ear.z = this.focus.z; this.placeCamera(fx);
-    this.calm -= sdt; const late = w.zone.phase >= 3 || w.alive <= 4; if (this.audio.mode === 'battle') this.audio.intensity(late ? 2 : this.calm > 0 ? 1 : 0);
-    syncCamera(this.cam, S); this.stage.render(this.scene, this.cam); this.ov.begin(this.cam); if (this.state !== 'results' && this.state !== 'won') { v.drawBars(this.ov); this.ov.drawNumbers(sdt); }
-    if (this.state !== 'results') { this.hud.update(sdt || 1e-5, S); if (this.state !== 'won') this.hud.drawOverlay(this.ov, S, I); }
+    this.calm -= sdt; const late = w.zone.phase >= 3 || w.alive <= 4; if (this.audio.mode === 'battle') this.audio.intensity(late ? 2 : this.calm > 0 ? 1 : 0); { const z = w.zone, F = this.focus, out = hyp(F.x - z.x, F.z - z.z) - z.r; this.audio.wind(0.2 + 0.8 * smooth(-9, 5, out)); }
+    PF.mark('fx'); DynLights.update(sdt, S.x, S.z); syncCamera(this.cam, S); this.stage.render(this.scene, this.cam); PF.mark('draw'); this.ov.begin(this.cam); if (this.state !== 'results' && this.state !== 'won') { v.drawBars(this.ov); this.ov.drawNumbers(sdt); }
+    if (this.state !== 'results') { this.hud.update(sdt || 1e-5, S); if (this.state !== 'won') this.hud.drawOverlay(this.ov, S, I); } w.unblend(); PF.mark('hud');
+  }
+  /** Drifts the light from afternoon to a lamp-lit night over a match, thickens the snow and lets it settle. */
+  weather(dt, w) {
+    const A = this.arena; this.day = damp(this.day, clamp(w.time / 75, 0, 2), 0.7, dt); A.daytime(this.day); U.uSnow.value = lerp(0.72, 1, this.day / 2); A.snow.update(dt, this.focus.x, this.focus.z, lerp(0.62, 1.2, this.day / 2) * this.stage.fx, this.close > 0.55);
   }
   moveCamera(dt, S, P) {
     const I = this.input, f = this.focus, won = this.state === 'won' || (this.state === 'results' && this.result.win); let lx = 0, lz = 0;
@@ -127,7 +136,7 @@ class Game {
     c.position.set(x + Math.sin(a) * D + fx.sx * 0.9, y + fx.sy * 0.7, z + Math.cos(a) * D + fx.sy * 0.6); c.lookAt(x + fx.sx * 0.6, lerp(0.4, 1.25, k), z + fx.sy * 0.4); c.rotateZ(fx.sr * 0.05);
   }
   frame(now) {
-    requestAnimationFrame(this.frame); const dt = clamp((now - this.last) / 1000, 0, 0.1); this.last = now; if (this.stage.lost || dt <= 0 || !this.arena || this.building) return; if (!this.busy) this.governor(dt); if (this.view) this.matchFrame(dt); else if (this.state === 'menu') this.menuFrame(dt);
+    const dt = clamp((now - this.last) / 1000, 0, 0.1), raw = now - this.last; this.last = now; if (this.stage.lost || dt <= 0 || !this.arena || this.building) return; const P = this.perf; P.begin(raw); if (!this.busy) this.governor(dt); if (this.view) this.matchFrame(dt); else if (this.state === 'menu') this.menuFrame(dt); P.end(this.state);
   }
 }
 

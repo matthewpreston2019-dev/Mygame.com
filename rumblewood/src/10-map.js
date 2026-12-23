@@ -2,7 +2,7 @@
 // Pure data (no rendering) so matches can also be simulated headlessly.
 const MAP_R = 84;
 const BIOME = { MEADOW: 0, PINE: 1, SNOW: 2, DUNE: 3, GLOW: 4 };
-const BIOME_NAMES = ['Greenbelly Meadow', 'Old Pines', 'Whitecap Ridge', 'Emberdry Flats', 'Glowcap Hollow'];
+const BIOME_NAMES = ['Frostbelly Meadow', 'Candlepine Woods', 'Whitecap Ridge', 'Gingerbread Flats', 'Aurora Hollow'];
 const BIOME_CENTERS = [[8, 34, 0], [-50, -14, 1], [16, -54, 2], [-34, 48, 3], [54, 10, 4], [-8, -14, 0], [34, 46, 0]];
 
 /** Agents and shots collide with these. kind drives the art; t 'c' = circle, 'b' = rotated box. */
@@ -115,7 +115,24 @@ class GameMap {
     for (const b of this.bridges) { link(c, b); let best = null; for (const p of this.pois.slice(1)) { const o = hyp(p.x - b.x, p.z - b.z); if (!best || o < best[0]) best = [o, p]; } if (best) link(b, best[1]); }
     for (const p of this.pois.slice(1)) { const near = this.pois.filter(q => q !== p).sort((q, w) => dist(p, q) - dist(p, w))[0]; if (this.riverDist((p.x + near.x) / 2, (p.z + near.z) / 2) > 6) link(p, near); }
 
-    this.scatter();
+    this.scatter(); this.festive();
+  }
+  /**
+   * Dresses the finished layout for Christmas. Uses its own random stream, so the layout of a seed stays what it was;
+   * swapped kinds keep their exact collision shape, and lamp posts are the only new (thin, bullet-transparent) obstacles.
+   */
+  festive() {
+    const R = makeRng(this.seed * 7 + 1224);
+    for (const o of this.obstacles) {
+      const q = R();
+      if (o.kind === 'statue') o.kind = 'bigtree'; else if (o.kind === 'palm') o.kind = 'cane'; else if (o.kind === 'barrel') o.kind = 'giftpile';
+      else if (o.kind === 'boulder' && q < 0.42) { o.kind = 'snowman'; o.spin = Math.PI + (R() - 0.5) * 1.6; } else if ((o.kind === 'pine' || o.kind === 'snowpine') && q < 0.24 || o.kind === 'oak' && q < 0.1) o.kind = 'xmastree';
+    }
+    const swap = { flower: 'poinsettia', clover: 'snowtuft', shell: 'snowclump', lily: 'floe', bone: 'gingerman' }; for (const d of this.decor) if (swap[d.kind]) d.kind = swap[d.kind];
+    const lamp = (x, z) => { if (this.shore(x, z) < 5 || this.height(x, z) < -0.1 || this.riverDist(x, z) < 7 || !this.obstacles.every(o => hyp(o.x - x, o.z - z) > o.r + 1.7 + (o.kind === 'lamp' ? 5 : 0)) || this.crates.some(c => hyp(c.x - x, c.z - z) < 1.6) || this.bushes.some(b => hyp(b.x - x, b.z - z) < b.r + 0.4) || this.lootSpots.some(c => hyp(c.x - x, c.z - z) < 1)) return; for (const f of this.floors) if (!f.round && Math.abs(x - f.x) < f.hw + 1.2 && Math.abs(z - f.z) < f.hd + 1.2) return; this.add('lamp', x, z, { r: 0.17, h: 2.7, shot: false, spin: R() * TAU, v: Math.floor(R() * 3) }); };
+    let side = 1; for (const p of this.paths) { let run = 4; for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1], L = hyp(b.x - a.x, b.z - a.z) || 1; for (let d = 0; d < L; d += 1) if ((run -= 1) <= 0) { const t = d / L, nx = -(b.z - a.z) / L, nz = (b.x - a.x) / L; lamp(a.x + (b.x - a.x) * t + nx * side * 2.3, a.z + (b.z - a.z) * t + nz * side * 2.3); side = -side; run = 10; } } }
+    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.45; lamp(Math.cos(a) * 9.6, Math.sin(a) * 9.6); }
+    for (const p of this.pois) if (p.kind !== 'ruins') for (let i = 0; i < 7; i++) { const a = R() * TAU, d = p.clear * (0.8 + R() * 0.2); this.decor.push({ kind: 'minicane', x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d, spin: R() * TAU, scale: 0.8 + R() * 0.4, v: Math.floor(R() * 2) }); }
   }
   wall(x, z, hw, hd, rot, h, kind = 'wall') { return this.add(kind, x, z, { t: 'b', hw, hd, rot, h }); }
   ruins(x, z) {

@@ -100,11 +100,12 @@ class Brain {
   // ---- movement -----------------------------------------------------------------------------------------
   go(x, z, stop = 0.5) {
     const f = this.f, m = this.w.map, d = hyp(x - f.x, z - f.z); if (d < stop) return true;
-    if (!this.path || this.repath <= 0 || hyp(this.px - x, this.pz - z) > 2.5) {
+    // one path search per tick for all bots together: the rest wait a few milliseconds instead of causing a spike
+    if ((!this.path || this.repath <= 0 || hyp(this.px - x, this.pz - z) > 2.5) && this.w.pathBudget-- > 0) {
       this.px = x; this.pz = z; this.repath = rand(1.6, 2.6); const Z = this.w.zone, out = this.goal.type !== 'zone';
       this.path = m.path(f, { x, z }, f.swim, out && Z.r < MAP_R ? (a, b) => (hyp(a - Z.x, b - Z.z) > Z.r ? 3 : 0) : null, d > 40 ? 7000 : 3500); this.pi = 0;
     }
-    let p = this.path[this.pi]; while (p && hyp(p.x - f.x, p.z - f.z) < 0.85 && this.pi < this.path.length - 1) p = this.path[++this.pi];
+    let p = this.path && this.path[this.pi]; while (p && hyp(p.x - f.x, p.z - f.z) < 0.85 && this.pi < this.path.length - 1) p = this.path[++this.pi];
     if (!p) p = { x, z }; const L = hyp(p.x - f.x, p.z - f.z) || 1; this.steer((p.x - f.x) / L, (p.z - f.z) / L); return false;
   }
   steer(dx, dz, k = 1) {

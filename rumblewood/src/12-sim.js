@@ -24,6 +24,17 @@ class Fighter {
   get untouchable() { return this.airborne || (this.act && this.act.type === 'dash'); }
 }
 
+/** Drops finished entries without allocating a new array. */
+function compact(list, gone) { let n = 0; for (let i = 0; i < list.length; i++) { const e = list[i]; if (!gone(e)) list[n++] = e; } list.length = n; return list; }
+const isGone = e => e.gone, isDone = e => e.done, isSpent = p => p.t >= p.life;
+/** Spatial hash over everything that can be hit; rebuilt once per tick, only touched cells are cleared. */
+class BodyHash {
+  constructor() { this.C = 4; this.W = 64; this.head = new Int16Array(this.W * this.W).fill(-1); this.next = new Int16Array(96); this.used = []; this.items = []; this.out = []; }
+  cell(v) { return clamp((v + 128) >> 2, 0, 63); }
+  build(a, b) { for (const c of this.used) this.head[c] = -1; this.used.length = 0; this.items.length = 0; for (const L of [a, b]) for (const t of L) if (t.alive && this.items.length < 96) { const i = this.items.push(t) - 1, c = this.cell(t.z) * this.W + this.cell(t.x); if (this.head[c] < 0) this.used.push(c); this.next[i] = this.head[c]; this.head[c] = i; } }
+  /** Bodies whose cell touches the box, padded for body size and movement since the last rebuild. Reuses one result array. */
+  query(x0, z0, x1, z1, pad = 1.8) { const o = this.out; o.length = 0; const i0 = this.cell(Math.min(x0, x1) - pad), i1 = this.cell(Math.max(x0, x1) + pad), j0 = this.cell(Math.min(z0, z1) - pad), j1 = this.cell(Math.max(z0, z1) + pad); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (let k = this.head[j * this.W + i]; k >= 0; k = this.next[k]) o.push(this.items[k]); return o; }
+}
 class World {
   constructor(o) {
     this.map = o.map || new GameMap(o.seed); if (o.map) o.map.index(); this.time = 0; this.live = false; this.over = false; this.winner = null; this.o = o; this.diff = DIFFICULTY[o.difficulty || 'normal'];
@@ -33,7 +44,7 @@ class World {
     for (const s of this.map.lootSpots) { const q = Math.random(); this.drop(q < 0.66 ? this.rollWeapon(0) : { kind: q < 0.84 ? 'honey' : 'armor' }, s.x, s.z, 0); }
     this.spawnAll(o);
     this.zone = { x: 0, z: 0, r: MAP_R + 14, phase: 0, mode: 'wait', t: ZONE_PHASES[0].wait, from: null, next: this.nextCircle({ x: 0, z: 0, r: MAP_R + 6 }, ZONE_PHASES[0].r), dps: ZONE_PHASES[0].dps };
-    this.boltT = 5; this.supplied = 0;
+    this.boltT = 5; this.supplied = 0; this.hash = new BodyHash(); this.shotPool = []; this.pathBudget = 1;
   }
   on(fn) { this.listeners.push(fn); }
   emit(type, d) { for (const f of this.listeners) f(type, d); }
@@ -167,6 +178,19 @@ class World {
     return true;
   }
 
+  // ---- pooled projectiles and render blending -------------------------------------------------------------
+  takeShot() { return this.shotPool.pop() || {}; }
+  /** Fields shared by every projectile; written in full so a recycled object never carries old state. */
+  resetShot(s, f, id, w, rarity, dmg, x, z, y) { s.f = f; s.id = id; s.w = w; s.rarity = rarity; s.dmg = dmg; s.x = s.px = s.ox = s.rx = x; s.z = s.pz = s.oz = s.rz = z; s.y = s.oy = s.ry = y; s.t = 0; s.dist = 0; s.gone = false; s.ambush = false; s.marked = false; s.quill = false; s.pierce = 0; s.target = null; s.wob = 0; s.x0 = s.z0 = s.x1 = s.z1 = 0; s.flight = 1; s.vx = s.vz = 0; s.range = 0; s.kind = 'gun'; if (s.hit) s.hit.length = 0; else s.hit = []; s.id2 = this.nid++; return s; }
+  sweepShots() { const L = this.shots; let n = 0; for (let i = 0; i < L.length; i++) { const s = L[i]; if (s.gone) { if (this.shotPool.length < 160) { s.f = s.target = null; this.shotPool.push(s); } } else L[n++] = s; } L.length = n; }
+  /** Notes where everything stood before a tick, so drawing can blend between ticks at any frame rate. */
+  remember() { this.unblend(); for (const L of [this.fighters, this.decoys]) for (const f of L) { f.ox = f.x; f.oz = f.z; f.oy = f.y; f.oyaw = f.yaw; } for (const s of this.shots) { s.ox = s.x; s.oz = s.z; s.oy = s.y; } }
+  blend(k) {
+    this.unblend(); this.blended = true; for (const L of [this.fighters, this.decoys]) for (const f of L) { f.rx = f.x; f.rz = f.z; f.ry = f.y; f.ryaw = f.yaw; if (f.ox === undefined || Math.abs(f.x - f.ox) + Math.abs(f.z - f.oz) > 2) continue; f.x = lerp(f.ox, f.x, k); f.z = lerp(f.oz, f.z, k); f.y = lerp(f.oy, f.y, k); f.yaw = f.oyaw + angDiff(f.oyaw, f.yaw) * k; }
+    for (const s of this.shots) { s.rx = s.x; s.rz = s.z; s.ry = s.y; s.x = lerp(s.ox, s.x, k); s.z = lerp(s.oz, s.z, k); s.y = lerp(s.oy, s.y, k); }
+  }
+  unblend() { if (!this.blended) return; this.blended = false; for (const L of [this.fighters, this.decoys]) for (const f of L) if (f.rx !== undefined) { f.x = f.rx; f.z = f.rz; f.y = f.ry; f.yaw = f.ryaw; } for (const s of this.shots) { s.x = s.rx; s.z = s.rz; s.y = s.ry; } }
+
   // ---- weapons ------------------------------------------------------------------------------------------
   tryFire(f) {
     const s = f.slot, w = WEAPONS[s.id];
@@ -179,11 +203,11 @@ class World {
     s.mag--; s.cd = w.cd; f.reveal = 1.1; f.invis = 0; f.stats.shots++;
     const mul = RARITY[s.rarity].mul, a = Math.atan2(f.ctl.ax - f.x, f.ctl.az - f.z), marked = f.mark > 0; if (marked) f.mark = 0;
     let mz = 0.95; const wall = this.map.raycast(f.x, f.z, f.x + Math.sin(a) * mz, f.z + Math.cos(a) * mz); if (wall) mz *= Math.max(0, wall.t - 0.15);
-    const x = f.x + Math.sin(a) * mz, z = f.z + Math.cos(a) * mz, base = { f, id: s.id, w, rarity: s.rarity, dmg: w.dmg * mul, ambush, marked, x, z, y: 0.95, t: 0, dist: 0, hit: null };
+    const x = f.x + Math.sin(a) * mz, z = f.z + Math.cos(a) * mz, dmg = w.dmg * mul;
     for (let i = 0; i < (w.pellets || 1); i++) {
       const fan = w.pellets > 1 && w.kind !== 'homing' ? (i / (w.pellets - 1) - 0.5) * 2 * w.spread * 0.75 + rand(-1, 1) * w.spread * 0.3 : w.kind === 'homing' ? (i - (w.pellets - 1) / 2) * w.spread : rand(-1, 1) * (w.spread + s.bloom);
-      const b = a + fan, sp = (w.speed || 0) * (w.pellets > 4 ? rand(0.92, 1.08) : 1), sh = { ...base, id2: this.nid++, vx: Math.sin(b) * sp, vz: Math.cos(b) * sp, range: w.range * (w.pellets > 4 ? rand(0.86, 1.05) : 1), pierce: w.pierce || 0, kind: w.kind };
-      if (w.kind === 'lob') { const d = clamp(hyp(f.ctl.ax - x, f.ctl.az - z), 2.2, w.range), e = rand(-1, 1) * w.spread * d; Object.assign(sh, { x0: x, z0: z, x1: x + Math.sin(b) * d + e, z1: z + Math.cos(b) * d + e, flight: w.flight * lerp(0.62, 1.12, d / w.range) }); }
+      const b = a + fan, sp = (w.speed || 0) * (w.pellets > 4 ? rand(0.92, 1.08) : 1), sh = this.resetShot(this.takeShot(), f, s.id, w, s.rarity, dmg, x, z, 0.95); sh.ambush = ambush; sh.marked = marked; sh.vx = Math.sin(b) * sp; sh.vz = Math.cos(b) * sp; sh.range = w.range * (w.pellets > 4 ? rand(0.86, 1.05) : 1); sh.pierce = w.pierce || 0; sh.kind = w.kind;
+      if (w.kind === 'lob') { const d = clamp(hyp(f.ctl.ax - x, f.ctl.az - z), 2.2, w.range), e = rand(-1, 1) * w.spread * d; sh.x0 = x; sh.z0 = z; sh.x1 = x + Math.sin(b) * d + e; sh.z1 = z + Math.cos(b) * d + e; sh.flight = w.flight * lerp(0.62, 1.12, d / w.range); }
       if (w.kind === 'homing') { sh.range = w.range * 1.5; sh.target = this.pickHoming(f, a, w.range); sh.wob = Math.random() * TAU; }
       this.shots.push(sh); this.emit('spawnshot', sh);
     }
@@ -220,19 +244,19 @@ class World {
       let L = hyp(s.vx, s.vz) * dt; if (s.dist + L > s.range) L = s.range - s.dist; const v = hyp(s.vx, s.vz) || 1, nx = s.x + s.vx / v * L, nz = s.z + s.vz / v * L;
       s.px = s.x; s.pz = s.z; const wall = this.map.raycast(s.x, s.z, nx, nz, 0.05); let tEnd = wall ? wall.t : 1, victim = null;
       const dx = nx - s.x, dz = nz - s.z, A = dx * dx + dz * dz || 1e-9;
-      for (const t of this.targets()) {
-        if (t === s.f || !t.alive || t.decoyOf === s.f || t.untouchable || (s.hit && s.hit.includes(t))) continue;
+      for (const t of this.hash.query(s.x, s.z, nx, nz)) {
+        if (t === s.f || !t.alive || t.decoyOf === s.f || t.untouchable || (s.hit.length && s.hit.includes(t))) continue;
         const k = clamp(((t.x - s.x) * dx + (t.z - s.z) * dz) / A, 0, 1); if (k < tEnd && hyp(s.x + dx * k - t.x, s.z + dz * k - t.z) < t.r + 0.1) { tEnd = k; victim = t; }
       }
       s.x += dx * tEnd; s.z += dz * tEnd; s.dist += L * tEnd;
       if (victim) {
         const far = clamp(s.dist / s.range, 0, 1), f = s.w.falloff ? lerp(1, s.w.falloff, smooth(0.35, 1, far)) : 1;
         this.hurt(victim, s.dmg * f, s.f, { kind: 'shot', weapon: s.id, ambush: s.ambush, marked: s.marked, kx: s.vx / v * s.w.kb, kz: s.vz / v * s.w.kb }); if (!s.quill) s.f.stats.hits++;
-        if (s.pierce > 0) { s.pierce--; (s.hit || (s.hit = [])).push(victim); s.dmg *= 0.7; } else { s.gone = true; this.emit('impact', { x: s.x, z: s.z, s, flesh: true }); }
+        if (s.pierce > 0) { s.pierce--; s.hit.push(victim); s.dmg *= 0.7; } else { s.gone = true; this.emit('impact', { x: s.x, z: s.z, s, flesh: true }); }
       } else if (wall) { s.gone = true; if (wall.o.isCrate) this.hitCrate(wall.o, s.dmg, s.f); this.emit('impact', { x: s.x, z: s.z, s, o: wall.o }); }
       else if (s.dist >= s.range - 0.01) { s.gone = true; this.emit('fizzle', { x: s.x, z: s.z, s }); }
     }
-    this.shots = this.shots.filter(s => !s.gone);
+    this.sweepShots();
   }
 
   // ---- abilities ----------------------------------------------------------------------------------------
@@ -274,7 +298,7 @@ class World {
       case 'leap': { const k = Math.min(1, a.t / a.dur); f.x = lerp(a.x0, a.x1, k); f.z = lerp(a.z0, a.z1, k); f.y = Math.sin(k * Math.PI) * 3.3; if (end) { f.y = 0; f.act = null; this.emit('land', { f, big: true }); this.explode(f.x, f.z, 2.7, 440, f, { kb: 8, kind: 'ability', weapon: 'leap', safe: true, quiet: true }); if (m.waterAt(f.x, f.z) < 0.3) this.pool('slime', f, f.x, f.z, 2.6, 4, 240); return; } break; }
       case 'fly': f.y = damp(f.y, 2.3, 6, dt); if (end) { if (!m.walkable(f.x, f.z, f.swim) && a.t < a.dur + 1.6) { const p = m.snap(f.x, f.z, f.swim), d = dist(p, f) || 1; f.x += (p.x - f.x) / d * 9 * dt; f.z += (p.z - f.z) / d * 9 * dt; return; } if (!m.walkable(f.x, f.z, f.swim)) Object.assign(f, m.snap(f.x, f.z)); f.y = 0; f.act = null; f.mark = 6; this.emit('land', { f }); return; } break;
       case 'quills': if (prev < a.hitAt && a.t >= a.hitAt) {
-        f.reflect = 3; const N = 20, w = QUILL; for (let i = 0; i < N; i++) { const b = f.yaw + i / N * TAU, sh = { f, id: 'quill', w, rarity: 0, dmg: w.dmg, x: f.x + Math.sin(b) * 0.7, z: f.z + Math.cos(b) * 0.7, y: 0.9, t: 0, dist: 0, vx: Math.sin(b) * w.speed, vz: Math.cos(b) * w.speed, range: w.range, pierce: 0, kind: 'gun', quill: true, id2: this.nid++ }; this.shots.push(sh); this.emit('spawnshot', sh); } this.emit('quills', { f }); } break;
+        f.reflect = 3; const N = 20, w = QUILL; for (let i = 0; i < N; i++) { const b = f.yaw + i / N * TAU, sh = this.resetShot(this.takeShot(), f, 'quill', w, 0, w.dmg, f.x + Math.sin(b) * 0.7, f.z + Math.cos(b) * 0.7, 0.9); sh.vx = Math.sin(b) * w.speed; sh.vz = Math.cos(b) * w.speed; sh.range = w.range; sh.quill = true; this.shots.push(sh); this.emit('spawnshot', sh); } this.emit('quills', { f }); } break;
       case 'lunge': {
         f.yaw = a.a; const sp = 6.6 / a.dur; f.x += Math.sin(a.a) * sp * dt; f.z += Math.cos(a.a) * sp * dt; m.collide(f, f.r, true); let g = null; sweep(0.75, t => { g = g || t; });
         if (g) { f.act = { type: 'roll', t: 0, dur: 0.78, g, tick: 0 }; this.emit('grab', { f, t: g }); return; } break;
@@ -337,20 +361,20 @@ class World {
     }
     if (P.bolts && Z.mode !== 'done') { this.boltT -= dt * P.bolts; if (this.boltT <= 0) { this.boltT = rand(0.7, 1.3); const t = pick(this.fighters.filter(f => f.alive)), near = t && Math.random() < 0.6, p = near ? { x: t.x + rand(-5, 5), z: t.z + rand(-5, 5) } : { x: Z.x + rand(-1, 1) * Z.r, z: Z.z + rand(-1, 1) * Z.r }; const b = { x: p.x, z: p.z, r: 2.5, t: 1.25, dur: 1.25 }; this.bolts.push(b); this.emit('boltwarn', b); } }
     for (const b of this.bolts) if ((b.t -= dt) <= 0 && !b.gone) { b.gone = true; this.emit('bolt', b); this.explode(b.x, b.z, b.r, 720, null, { kb: 8, kind: 'bolt', weapon: 'bolt', stun: 0.3, quiet: true }); }
-    this.bolts = this.bolts.filter(b => !b.gone);
+    compact(this.bolts, isGone);
   }
   step(dt) {
-    this.time += dt;
-    for (const t of this.timers) if (this.time >= t.t && !t.done) { t.done = true; t.fn(); } this.timers = this.timers.filter(t => !t.done);
-    for (const it of this.pickups) it.t += dt; this.pickups = this.pickups.filter(i => !i.gone);
+    this.time += dt; this.pathBudget = 1;
+    for (const t of this.timers) if (this.time >= t.t && !t.done) { t.done = true; t.fn(); } compact(this.timers, isDone);
+    for (const it of this.pickups) it.t += dt; compact(this.pickups, isGone);
     for (const c of this.crates) { if (c.shake > 0) c.shake = Math.max(0, c.shake - dt * 4); if (c.fall > 0) { c.fall -= dt; if (c.fall <= 0) { this.emit('supplyland', c); for (const f of this.fighters) if (f.alive && dist(f, c) < 1.4) f.kx += 6; } } }
     if (this.live && !this.over) { this.stepZone(dt); for (const f of this.fighters) if (f.alive && f.brain) f.brain.update(dt); }
     for (const f of this.fighters) if (f.alive) this.stepFighter(f, dt);
     for (const d of [...this.decoys]) { d.decoyT -= dt; d.ctl.ax = d.x + Math.sin(d.da) * 5; d.ctl.az = d.z + Math.cos(d.da) * 5; this.stepFighter(d, dt); if (d.decoyT <= 0) this.popDecoy(d); }
     // keep bodies apart
-    const F = this.fighters; for (let i = 0; i < F.length; i++) for (let j = i + 1; j < F.length; j++) { const a = F[i], b = F[j]; if (!a.alive || !b.alive || a.airborne || b.airborne) continue; const dx = b.x - a.x, dz = b.z - a.z, d = hyp(dx, dz), m = (a.r + b.r) * 0.82; if (d < m && d > 1e-4) { const k = (m - d) / d * 0.5; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; } }
+    const F = this.fighters; this.hash.build(F, this.decoys); for (const a of F) if (a.alive && !a.airborne) for (const b of this.hash.query(a.x, a.z, a.x, a.z)) { if (b.id <= a.id || b.decoyOf || !b.alive || b.airborne) continue; const dx = b.x - a.x, dz = b.z - a.z, d = hyp(dx, dz), m = (a.r + b.r) * 0.82; if (d < m && d > 1e-4) { const k = (m - d) / d * 0.5; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; } }
     if (this.live) this.stepShots(dt);
-    for (const p of this.pools) { p.t += dt; p.tick -= dt; if (p.tick <= 0) { p.tick = 0.25; for (const t of F) if (t.alive && t !== p.f && !t.airborne && dist(t, p) < p.r + t.r * 0.5) { this.hurt(t, p.dps * 0.25, p.f, { kind: 'pool', weapon: p.kind, dot: true }); if (p.kind === 'slime' && t.alive) this.slow(t, 0.72, 0.4); } } } this.pools = this.pools.filter(p => p.t < p.life);
+    for (const p of this.pools) { p.t += dt; p.tick -= dt; if (p.tick <= 0) { p.tick = 0.25; for (const t of F) if (t.alive && t !== p.f && !t.airborne && dist(t, p) < p.r + t.r * 0.5) { this.hurt(t, p.dps * 0.25, p.f, { kind: 'pool', weapon: p.kind, dot: true }); if (p.kind === 'slime' && t.alive) this.slow(t, 0.72, 0.4); } } } compact(this.pools, isSpent);
   }
 }
 const QUILL = { name: 'Quills', dmg: 250, range: 8.5, speed: 27, kb: 2, kind: 'gun', falloff: 0.7 };

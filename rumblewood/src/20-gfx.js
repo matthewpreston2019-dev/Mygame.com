@@ -12,9 +12,33 @@ const U = {
   uFocus: { value: new V3(0, 0, -20) },                  // player position in view space (foliage in front of it dissolves)
   uFocusOn: { value: 0 },
   uSunV: { value: new V3(0, 1, 0) },                     // sun direction in view space
+  uClear: { value: new V3(0, 0, -9) },                   // x, z, radius: no grass here (menu foreground)
   uPush: { value: new V3(0, 0, 0) },                     // x, z, radius: grass bends away from this
   uWind: { value: 1 },
+  uCam: { value: new V3() },                             // camera position (snow sparkle)
+  uDay: { value: new V3(1, 1, 1) }, uSkyC: { value: new V3(0.5, 0.65, 0.9) }, // daylight for unlit shaders, and the sky they reflect
+  uSnow: { value: 0.8 },                                 // how much snow lies on trees, roofs and rocks; grows during a match
+  uWarm: { value: null }, uWarmK: { value: 1 },          // baked light pools of lanterns, trees and fires, and their strength
+  uDyn: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, -99, 0, 1)) }, uDynC: { value: [0, 1, 2, 3].map(() => new V3()) }, // moving lights: x, y, z, radius + colour
 };
+/** Side length in metres covered by the light map. */
+const WARM_SPAN = 192;
+/** Up to four moving lights per frame (explosions, muzzle flashes, spells, fires). The weakest one is replaced. */
+const DynLights = {
+  list: [], add(x, y, z, r, c, life = 0.25) { if (this.list.length > 11) this.list.shift(); this.list.push({ x, y, z, r, c, life, t: 0 }); },
+  update(dt, fx, fz) {
+    const L = this.list; let n = 0; for (const l of L) if ((l.t += dt) < l.life) L[n++] = l; L.length = n; for (const l of L) l.k = (1 - l.t / l.life) / (1 + hyp(l.x - fx, l.z - fz) * 0.08) * l.r; L.sort((a, b) => b.k - a.k);
+    for (let i = 0; i < 4; i++) { const l = L[i], p = U.uDyn.value[i], c = U.uDynC.value[i]; if (!l) { p.set(0, -99, 0, 1); c.set(0, 0, 0); continue; } const k = 1 - l.t / l.life; p.set(l.x, l.y, l.z, l.r); c.set(l.c[0] * k, l.c[1] * k, l.c[2] * k); }
+  }, clear() { this.list.length = 0; this.update(0, 0, 0); },
+};
+const GLSL_GLOW = /* glsl */`
+uniform sampler2D uWarm; uniform float uWarmK, uSnow; uniform vec4 uDyn[4]; uniform vec3 uDynC[4]; uniform vec3 uCam;
+vec3 glowAt(vec3 w, vec3 n){
+  vec4 t = texture2D(uWarm, w.xz/WSPAN+.5); vec3 g = t.rgb*t.rgb*1.55*uWarmK*exp(-max(w.y-.6, 0.)*.24)*(.93+.07*sin(uTime*7.+w.x*.6+w.z*.8)*sin(uTime*4.3+w.x*.3));
+  for (int i = 0; i < 4; i++) { vec3 d = uDyn[i].xyz-w; float a = max(0., 1.-dot(d, d)/(uDyn[i].w*uDyn[i].w)); g += uDynC[i]*a*a*(.4+.6*max(0., dot(n, normalize(d+vec3(0.,.01,0.))))); }
+  return g; }
+/** Ice crystals that catch the light as the camera moves. */
+float sparkle(vec3 w){ vec2 q = w.xz*24., c = floor(q); float h = fract(sin(dot(c, vec2(12.9898, 78.233)))*43758.5453); vec2 f = fract(q)-.5-(vec2(fract(h*91.7), fract(h*57.3))-.5)*.6; return step(.968, h)*smoothstep(.05, .0, dot(f, f))*pow(.5+.5*sin(h*977.+(uCam.x+uCam.z)*2.3+uTime*.7), 14.); }`.replace('WSPAN', WARM_SPAN.toFixed(1));
 
 const GLSL_ZONE = /* glsl */`
 uniform vec4 uZone; uniform float uTime;
@@ -33,8 +57,10 @@ const GLSL_IGN = 'float ign(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.
 /**
  * Turns a MeshLambertMaterial into the game's look: soft wrapped light with warm terminators, a sky rim,
  * per-vertex gloss highlights, the storm tint, wind sway, and dissolving of anything between camera and player.
+ * The gloss attribute carries more than shine: negative = keep snow off, 2 and up = a light bulb (the fraction is its twinkle phase).
+ * snow: true lets snow settle on upward faces.
  */
-function litMaterial({ sway = false, dissolve = false, rim = 0.35, flash = false, side = THREE.FrontSide, warm = 1, ...params } = {}) {
+function litMaterial({ sway = false, dissolve = false, rim = 0.35, flash = false, snow = false, side = THREE.FrontSide, warm = 1, ...params } = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side, ...params });
   m.userData.u = flash ? { uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uFade: { value: 1 }, uGlow: { value: new V3() } } : {};
   m.onBeforeCompile = s => {
@@ -59,7 +85,11 @@ function litMaterial({ sway = false, dissolve = false, rim = 0.35, flash = false
         varying float vGloss; varying vec3 vW; uniform vec3 uSunV;
         ${dissolve ? 'uniform vec3 uFocus; uniform float uFocusOn;' : ''}
         ${flash ? 'uniform vec4 uFlash; uniform float uFade; uniform vec3 uGlow;' : ''}
-        ${GLSL_ZONE} ${GLSL_IGN}`)
+        ${GLSL_ZONE} ${GLSL_IGN} ${GLSL_GLOW}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        vec3 Wn = normalize((vec4(normal, 0.)*viewMatrix).xyz); float bulb = step(1.5, vGloss), Gl = bulb > .5 ? .9 : abs(vGloss);
+        ${snow ? `float nz = sin(vW.x*2.3+vW.y*1.7)*sin(vW.z*2.1-vW.y*1.3)+.5*sin(vW.x*5.7+vW.z*4.9); float sn = smoothstep(.52, .8, Wn.y+nz*.09)*step(-.001, vGloss)*(1.-bulb)*(1.-smoothstep(1., 1.2, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))));
+        sn *= smoothstep(1.-uSnow*1.25, 1.1-uSnow, .5+nz*.25); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8,.87,.97), sn); Gl = mix(Gl, .08, sn);` : ''}`)
       .replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment
         .replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', 'float dotNL = smoothstep(-.18, .92, dot( geometryNormal, directLight.direction ));')
         .replace('vec3 irradiance = dotNL * directLight.color;', `vec3 irradiance = dotNL * directLight.color * mix(vec3(1.,${(1 - 0.3 * warm).toFixed(2)},${(1 - 0.45 * warm).toFixed(2)}), vec3(1.), smoothstep(.0,.55,dotNL));`))
@@ -71,13 +101,16 @@ function litMaterial({ sway = false, dissolve = false, rim = 0.35, flash = false
         vec3 Vn = normalize(vViewPosition);
         float fr = pow(1.-saturate(dot(normal, Vn)), 3.);
         outgoingLight += fr*${rim.toFixed(2)}*(diffuseColor.rgb*.7+.3)*vec3(.72,.88,1.);
-        float sp = pow(saturate(dot(normal, normalize(uSunV+Vn))), mix(12.,110.,vGloss));
-        outgoingLight += vGloss*sp*vec3(1.,.96,.86)*.95;
+        float sp = pow(saturate(dot(normal, normalize(uSunV+Vn))), mix(12.,110.,Gl));
+        outgoingLight += Gl*sp*vec3(1.,.96,.86)*.95;
+        ${snow ? 'outgoingLight += sn*sparkle(vW)*vec3(1.3,1.5,1.9);' : ''}
+        outgoingLight += diffuseColor.rgb*glowAt(vW, Wn);
+        if (bulb > .5) outgoingLight = diffuseColor.rgb*(vGloss > 2.99 ? .92+.08*sin(uTime*6.+vW.x*2.) : .4+.95*pow(.5+.5*sin(uTime*2.1+fract(vGloss)*6.2832), 1.6));
         outgoingLight = ${flash ? 'mix(zoneTint(outgoingLight, vW), outgoingLight, .55)' : 'zoneTint(outgoingLight, vW)'};
         ${flash ? 'outgoingLight += uGlow*(.25+fr*1.6); outgoingLight = mix(outgoingLight, uFlash.rgb, uFlash.a); diffuseColor.a *= uFade;' : ''}
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `lit${+sway}${+dissolve}${rim}${+flash}${warm}`;
+  m.customProgramCacheKey = () => `lit${+sway}${+dissolve}${rim}${+flash}${warm}${+snow}`;
   return m;
 }
 

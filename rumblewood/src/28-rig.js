@@ -13,7 +13,7 @@ const _v = new V3(), _v2 = new V3(), _q1 = new THREE.Quaternion(), _q2 = new THR
 class HeroModel {
   constructor(id, skin = 'base') {
     this.id = id; this.art = HERO_ART[id]; this.gait = GAITS[HEROES[id].gait];
-    const rig = this.art.rig, rest = { root: [0, 0, 0] };
+    const rig = { ...this.art.rig, hat: OUTFIT[id].hat }, rest = { root: [0, 0, 0] };
     for (const b of BONES) if (b !== 'root') { const r = rig[b] || rig[b.replace(/R$/, 'L')]; rest[b] = /R$/.test(b) && !rig[b] ? [-r[0], r[1], r[2]] : r; }
     this.rest = {}; this.b = {};
     const list = BONES.map(n => { const b = new THREE.Bone(); b.name = n; this.b[n] = b; return b; });
@@ -117,6 +117,10 @@ class HeroModel {
     b.tail1.rotation.y = this.tailYaw * 0.5 + wag; b.tail2.rotation.y = this.tailYaw * 0.6 + Math.sin(t * 2.4 - 0.8) * 0.14 + Math.sin(ph - 0.7) * 0.2 * mv; b.tail3.rotation.y = this.tailYaw * 0.7 + Math.sin(t * 2.4 - 1.6) * 0.18 + Math.sin(ph - 1.4) * 0.22 * mv;
     b.tail1.rotation.x = 0.2 * mv + Math.sin(t * 1.6) * 0.04;
 
+    // floppy hats and pom-poms trail behind the head
+    const hk = Math.min(dt, 0.05); this.hx = this.hx || 0; this.hz = this.hz || 0; this.hvx = (this.hvx || 0) + (-this.hx * 95 - (this.hvx || 0) * 8 - sp * 5.5 * LZ - this.sqv * 6) * hk; this.hvz = (this.hvz || 0) + (-this.hz * 95 - (this.hvz || 0) * 8 + yv * 7 + sp * 4 * LX) * hk; this.hx = clamp(this.hx + this.hvx * hk, -0.55, 0.55); this.hz = clamp(this.hz + this.hvz * hk, -0.55, 0.55);
+    b.hat.rotation.set(this.hx + Math.sin(ph * 2) * 0.09 * mv, 0, this.hz + Math.sin(t * 1.9) * 0.05);
+
     // arms + weapon
     this.recoil = damp(this.recoil, 0, 13, dt); const rc = this.recoil;
     const W = this.weapon, held = this.weapon.visible, relax = s.aim ? 0 : 1; this.aimK = damp(this.aimK, relax, 10, dt); const rel = this.aimK;
@@ -153,7 +157,9 @@ class HeroModel {
     }
     if (s.heal) { const k = 0.5 + 0.5 * Math.sin(t * 9); this.arm('L', 0.05, this.gripY + 0.24 + k * 0.05, this.gripZ + 0.02); b.head.rotation.x += 0.12 * k; b.jaw.rotation.x = 0.25 * k; }
     if (s.stun) { b.head.rotation.z += Math.sin(t * 14) * 0.18; b.hips.rotation.z += Math.sin(t * 11) * 0.08; }
+    if (s.idle && !s.dance && mv < 0.15) this.fidget(dt, t); else this.fidT = 0;
     if (s.act) this.pose(s.act, s.actT, t);
+    if (s.sad) this.mope(t);
     if (s.dance) this.dance(t);
     if (s.wade) b.root.position.y -= s.wade;
     if (s.fall !== undefined) { const k = 1 - (1 - clamp(s.fall, 0, 1)) ** 3; b.root.rotation.x = -k * 1.45; b.root.position.y += Math.sin(Math.min(1, s.fall) * Math.PI) * 0.55 + k * 0.16; b.eyes.scale.y = 0.12; b.armL.rotation.set(0, 0, 0.7 * k); b.armR.rotation.set(0, 0, -0.7 * k); b.legL.rotation.x = -0.5 * k; b.legR.rotation.x = -0.25 * k; }
@@ -178,13 +184,28 @@ class HeroModel {
       case 'roll': b.hips.rotation.order = 'XYZ'; b.hips.rotation.set(1.35, k * TAU * 3, 0); b.hips.position.y += 0.1; this.arm('L', 0.2, this.gripY + 0.5, 0.3); this.arm('R', -0.2, this.gripY + 0.5, 0.3); b.jaw.rotation.x = 0.7; break;
     }
   }
+  /** Menu idles: every few seconds a shiver, a catch of a snowflake on the tongue, a wave or a stretch, each eased in and out. */
+  fidget(dt, t) {
+    const b = this.b, y = this.gripY; this.fidT = (this.fidT || 0) + dt; if (this.fidN === undefined) this.fidN = HERO_IDS.indexOf(this.id); const P = 5.2, L0 = 2.7; if (this.fidT > P) { this.fidT = 0; this.fidN++; } const u = (this.fidT - (P - L0)) / L0; if (u <= 0) return;
+    const a = smooth(0, 0.2, u) * (1 - smooth(0.78, 1, u)), k = this.fidN % 4, gun = this.weapon.visible;
+    if (k === 0) { const j = Math.sin(t * 46) * 0.028 * a; b.root.position.x += j * 0.5; b.chest.rotation.z += j * 1.6; b.head.rotation.z -= j * 1.2; b.root.scale.y *= 1 - 0.05 * a; b.head.position.y -= 0.045 * a; if (!gun) { this.arm('L', -0.12, y + 0.02 + j, this.gripZ, a); this.arm('R', 0.12, y - 0.06 - j, this.gripZ, a); } }
+    if (k === 1) { b.head.rotation.x -= 0.52 * a; b.head.rotation.y *= 1 - a; b.chest.rotation.x -= 0.1 * a; b.jaw.rotation.x = 0.5 * a; b.hips.rotation.z += Math.sin(t * 2.6) * 0.05 * a; b.eyes.scale.y *= 1 - 0.3 * a; }
+    if (k === 2) { const w = Math.sin(t * 11) * 0.16; this.arm('L', 0.42 + w * a, y + 0.78, 0.18, a); b.head.rotation.z += 0.14 * a; b.hips.rotation.z -= 0.06 * a; b.hips.position.y += Math.abs(Math.sin(t * 5.5)) * 0.03 * a; }
+    if (k === 3) { const h = Math.abs(Math.sin(u * Math.PI * 3)) * a; b.hips.position.y += h * 0.26; b.root.scale.y *= 1 + (h - 0.4) * 0.1 * a; this.hvx -= h * 0.6; b.head.rotation.x -= 0.12 * a; if (!gun) { this.arm('L', 0.55, y + 0.4 + h * 0.3, 0.1, a); this.arm('R', -0.55, y + 0.4 + h * 0.3, 0.1, a); } }
+  }
+  /** Beaten: sits heavy, head down, the occasional sigh. */
+  mope(t) { const b = this.b, sigh = Math.max(0, Math.sin(t * 1.15)) ** 3, y = this.gripY; this.weapon.visible = false; b.hips.rotation.x = 0.16; b.chest.rotation.x += 0.2 - sigh * 0.12; b.chest.scale.y *= 1 + sigh * 0.05; b.head.rotation.x = 0.42 - sigh * 0.1; b.head.rotation.z = Math.sin(t * 0.7) * 0.07; b.head.rotation.y = Math.sin(t * 0.5) * 0.12; b.eyes.scale.y *= 0.55; b.root.scale.y *= 0.95; b.armL.rotation.set(0.18, 0, -0.1); b.armR.rotation.set(0.18, 0, 0.1); b.earL.rotation.z -= 0.35; b.earR.rotation.z += 0.35; b.hat.rotation.x += 0.3; void y; }
   dance(t) {
-    const b = this.b, beat = t * 7.2, hop = Math.abs(Math.sin(beat)), st = HERO_IDS.indexOf(this.id) % 4, y = this.gripY;
+    const b = this.b, beat = t * 7.2, hop = Math.abs(Math.sin(beat)), st = HERO_IDS.indexOf(this.id) % 8, y = this.gripY;
     this.weapon.visible = false;
     b.hips.position.y += hop * (st === 1 ? 0.12 : 0.24); b.root.scale.y *= 0.94 + hop * 0.1;
     if (st === 0) { this.arm('L', 0.45, y + 0.6 + hop * 0.1, 0.1); this.arm('R', -0.45, y + 0.6 + hop * 0.1, 0.1); b.hips.rotation.z = Math.sin(beat) * 0.16; b.head.rotation.z = -Math.sin(beat) * 0.2; }
     if (st === 1) { const k = Math.sin(beat * 0.5); this.arm('L', 0.4 + k * 0.2, y + 0.1 + k * 0.4, 0.4); this.arm('R', -0.4 + k * 0.2, y + 0.1 - k * 0.4, 0.4); b.hips.rotation.y = k * 0.5; b.head.rotation.z = k * 0.15; }
     if (st === 2) { b.hips.rotation.y = beat * 0.55; this.arm('L', 0.6, y + 0.35, 0); this.arm('R', -0.6, y + 0.35, 0); }
     if (st === 3) { const k = Math.sin(beat); this.arm(k > 0 ? 'L' : 'R', k > 0 ? 0.25 : -0.25, y + 0.75, 0.2); this.arm(k > 0 ? 'R' : 'L', k > 0 ? -0.35 : 0.35, y - 0.05, 0.3); b.hips.rotation.z = k * 0.13; b.legL.rotation.x = -Math.max(0, k) * 0.7; b.legR.rotation.x = -Math.max(0, -k) * 0.7; }
+    if (st === 4) { const k = beat * 0.42, g = 0.5 + 0.5 * Math.sin(k * 0.5); b.hips.position.y += 0.05 - hop * 0.2; b.hips.rotation.y = k * (0.6 + g); b.hips.rotation.x = 0.12 + 0.1 * Math.sin(k); this.arm('L', 0.72, y + 0.2 + g * 0.55, 0); this.arm('R', -0.72, y + 0.2 + g * 0.55, 0); b.legR.rotation.x = 0.75 * g; }   // skater's spin
+    if (st === 5) { const k = Math.sin(beat), s2 = Math.sin(beat * 0.5); this.arm('L', 0.12 + 0.3 * Math.max(0, -k), y + 0.62, 0.34); this.arm('R', -0.12 - 0.3 * Math.max(0, -k), y + 0.62, 0.34); b.hips.position.y += hop * 0.1; b.hips.rotation.z = s2 * 0.2; b.head.rotation.z = s2 * -0.24; b.legL.rotation.z = Math.max(0, s2) * 0.4; b.legR.rotation.z = Math.min(0, s2) * 0.4; }   // clap and kick
+    if (st === 6) { const k = Math.sin(beat * 0.5), q = beat * 1.0; this.arm('L', 0.3 + Math.cos(q) * 0.14, y + 0.3 + Math.sin(q) * 0.2, 0.42); this.arm('R', -0.3 - Math.cos(q + 1.6) * 0.14, y + 0.3 + Math.sin(q + 1.6) * 0.2, 0.42); b.hips.rotation.y = k * 0.75; b.chest.rotation.y = -k * 0.5; b.head.rotation.x = 0.1 + hop * 0.12; b.tail1.rotation.y += k * 0.5; }   // sleigh-reins shuffle
+    if (st === 7) { const k = Math.sin(beat * 0.5); this.arm('L', 0.62, y + 0.12 + k * 0.62, 0.14); this.arm('R', -0.62, y + 0.12 - k * 0.62, 0.14); b.hips.rotation.z = -k * 0.24; b.head.rotation.x = -0.2 - hop * 0.12; b.jaw.rotation.x = 0.28 + hop * 0.26; b.legL.rotation.x = -Math.max(0, k) * 0.9; b.legR.rotation.x = -Math.max(0, -k) * 0.9; }   // stomp and roar
   }
 }

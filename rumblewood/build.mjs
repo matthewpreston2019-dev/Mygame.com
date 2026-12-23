@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Script } from 'node:vm';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = f => readFileSync(join(here, f), 'utf8');
@@ -11,6 +12,7 @@ const out = process.argv[2] || join(here, '..', 'index.html');
 
 const modules = readdirSync(join(here, 'src')).filter(f => /^\d\d-.*\.js$/.test(f)).sort();
 const game = modules.map(f => `// ${'='.repeat(74)}\n// ${f}\n// ${'='.repeat(74)}\n${read('src/' + f).trim()}\n`).join('\n');
+new Script(`(() => {'use strict';\n${game}\n})`, { filename: 'game.js' });   // catches clashes between modules before they reach the page
 const css = read('src/style.css')
   .replace('%%RAMMETTO%%', b64('vendor/rammetto-one-latin-400-normal.woff2'))
   .replace('%%FIGTREE%%', b64('vendor/figtree-latin-wght-normal.woff2'));

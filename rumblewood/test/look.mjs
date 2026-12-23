@@ -1,0 +1,18 @@
+// Dev helper for slow (software) renderers: runs the game with drawing switched off and renders single frames on demand.
+// node test/look.mjs outPrefix '<js steps using page, ev, shot, match, at, sleep>' [WxH] [quality] [scale]
+import { createRequire } from 'node:module'; import { join, dirname } from 'node:path'; import { fileURLToPath } from 'node:url';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const [,, out, steps = '', size = '1280x720', q = 'high', dsf = '1'] = process.argv, [w, h] = size.split('x').map(Number), file = 'file://' + join(dirname(fileURLToPath(import.meta.url)), '../../index.html');
+const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+const c = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: +dsf, reducedMotion: 'no-preference' }), page = await c.newPage(); let errs = 0; const t0 = Date.now(), T = l => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s] ${l}`);
+page.on('console', m => { if (/GL Driver|GPU stall/.test(m.text())) return; if (m.type() === 'error' || m.type() === 'warning') errs++; console.log(m.type(), m.text().slice(0, 900)); }); page.on('pageerror', e => { errs++; console.log('PAGEERR', e.message, (e.stack || '').split('\n').slice(0, 4).join(' | ').slice(0, 500)); });
+await page.addInitScript(([q, res]) => { if (!localStorage.getItem('rumblewood.v1')) localStorage.setItem('rumblewood.v1', JSON.stringify({ seenHelp: true, settings: { quality: q, res, shadows: q !== 'low', aa: q !== 'low' } })); let g; Object.defineProperty(window, '__RW', { configurable: true, get: () => g, set(v) { g = v; v.stage.render = () => {}; } }); }, [q, w * +dsf >= 1900 ? 1080 : 720]);
+const ev = (f, a) => page.evaluate(f, a), sleep = ms => page.waitForTimeout(ms);
+/** Renders one real frame and saves the page. */
+const shot = async n => { await ev(() => new Promise(r => { const s = __RW.stage; let n = 0; s.render = function (a, b) { if (n++ < 1) { Object.getPrototypeOf(s).render.call(s, a, b); const gl = s.r.getContext(); gl.finish(); setTimeout(r, 60); } }; })); await page.screenshot({ path: `${out}-${n}.png`, animations: 'allow', timeout: 60000 }); await ev(() => { __RW.stage.render = () => {}; }); T(n); };
+const match = async (o = {}) => { await ev(o => { if (o.seed) __RW.seed = o.seed; if (o.hero) __RW.save.hero = o.hero; __RW.play(); }, o); await page.waitForFunction(() => __RW.state === 'play', null, { timeout: 40000 }); };
+/** Places the player somewhere quiet at a time of day 0-2, optionally runs code, then takes a picture. */
+const at = async (n, o = {}, f = null) => { await ev(o => { const g = __RW, w = g.world, P = w.player; w.unblend(); for (const f of w.fighters) if (f !== P && !o.bots) { f.brain = null; f.ctl.mx = f.ctl.mz = 0; f.ctl.fire = false; } P.hp = P.hero.hp; if (o.x !== undefined) { P.x = o.x; P.z = o.z; g.focus.x = o.x; g.focus.z = o.z; } if (o.day !== undefined) { w.time = o.day * 75; g.day = o.day; } g.hud.queue = []; g.hud.bannerT = 0; }, o); if (f) await ev(f); await sleep(o.wait ?? 900); await shot(n); };
+await page.goto(file); await page.waitForFunction(() => window.__RW && __RW.state === 'menu' && !__RW.busy, null, { timeout: 25000 }).catch(() => { throw new Error('menu timeout'); }); T('menu');
+try { await new (Object.getPrototypeOf(async () => {}).constructor)('page', 'ev', 'shot', 'match', 'at', 'sleep', 'T', steps)(page, ev, shot, match, at, sleep, T); } catch (e) { errs++; console.log('STEP ERR', e.message.slice(0, 500)); }
+T(`done, ${errs} errors`); await b.close();

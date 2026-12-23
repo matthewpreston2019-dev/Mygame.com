@@ -19,7 +19,7 @@ const HEROES = {
   torva: {
     name: 'Torva', species: 'Rhinoceros', title: 'The Stampede', role: 'Bruiser', accent: '#c59bff',
     hp: 5300, speed: 6.0, power: 1.08, cd: 11.5, gait: 'stomp', diff: 2,
-    ability: 'Stampede', abilityDesc: 'Charges in a straight line, smashing crates and launching anyone in the way. Steer gently with your aim.',
+    ability: 'Stampede', abilityDesc: 'Charges in a straight line, smashing presents and launching anyone in the way. Steer gently with your aim.',
     passive: 'Immovable', passiveDesc: 'Ignores knockback and slowing effects.',
     bio: 'Politely says "excuse me" before every charge. It is not her fault that nobody hears it in time.',
     skins: [{ id: 'base', name: 'Slatehide', cost: 0 }, { id: 'copper', name: 'Copperplate', cost: 350 }, { id: 'jade', name: 'Jadeite', gems: 20 }],
@@ -52,7 +52,7 @@ const HEROES = {
     name: 'Moxie', species: 'Raccoon', title: 'The Trickster', role: 'Ambusher', accent: '#b57bff',
     hp: 3300, speed: 6.8, power: 1.04, cd: 14, gait: 'sneak', diff: 3, cost: 900,
     ability: 'Smoke and Mirrors', abilityDesc: 'Vanishes in a puff of smoke while a decoy runs on. The decoy bursts when it is destroyed or runs out.',
-    passive: 'Sticky Fingers', passiveDesc: 'Finds an extra item in every crate and chest.',
+    passive: 'Sticky Fingers', passiveDesc: 'Finds an extra item in every present.',
     bio: 'Everything she owns used to belong to somebody else, including the name.',
     skins: [{ id: 'base', name: 'Backalley', cost: 0 }, { id: 'cocoa', name: 'Cocoa', cost: 350 }, { id: 'neon', name: 'Nightshift', gems: 20 }],
   },

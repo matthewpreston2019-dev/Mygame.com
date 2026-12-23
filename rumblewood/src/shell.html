@@ -2,16 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Rumblewood: Last Beast Standing</title>
-<meta name="claude:search" content="Rumblewood, a playable 3D top-down animal battle royale game for one player against 19 computer rivals. Pick one of eight animals with their own abilities, break crates for weapons, and fight inside the safe ring as a storm closes in until one is left. Colourful toy-like island with meadow, pine forest, snowy ridge, desert and a glowing mushroom hollow. Also known as: browser game, arena shooter, last animal standing, survival brawler.">
+<title>Rumblewood: Christmas Edition</title>
+<meta name="claude:search" content="Rumblewood Christmas Edition, a playable 3D top-down animal battle royale game for one player against 19 computer rivals. Pick one of eight animals in winter outfits with their own abilities, open presents for weapons, and fight inside the safe ring as a blizzard closes in until one is left. Snow-covered island with frozen lakes, a giant Christmas tree, lanterns and falling snow, original Christmas soundtrack, graphics settings up to 1080p Ultra. Also known as: browser game, arena shooter, last animal standing, survival brawler, holiday special, winter edition.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="description" content="A top-down animal battle royale. Eight animals, five biomes, one storm, one winner.">
-<meta name="theme-color" content="#0b1d18">
+<meta name="description" content="A top-down animal battle royale in deep snow. Eight animals, five biomes, one blizzard, one winner.">
+<meta name="theme-color" content="#0a1330">
 <meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2310261f'/%3E%3Cg fill='%23ffb627'%3E%3Cellipse cx='32' cy='42' rx='13' ry='11'/%3E%3Cellipse cx='14' cy='30' rx='5.5' ry='7.5'/%3E%3Cellipse cx='25' cy='19' rx='5.8' ry='8'/%3E%3Cellipse cx='39' cy='19' rx='5.8' ry='8'/%3E%3Cellipse cx='50' cy='30' rx='5.5' ry='7.5'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23b8172b'/%3E%3Cg fill='%23fff8ea'%3E%3Cellipse cx='32' cy='42' rx='13' ry='11'/%3E%3Cellipse cx='14' cy='30' rx='5.5' ry='7.5'/%3E%3Cellipse cx='25' cy='19' rx='5.8' ry='8'/%3E%3Cellipse cx='39' cy='19' rx='5.8' ry='8'/%3E%3Cellipse cx='50' cy='30' rx='5.5' ry='7.5'/%3E%3C/g%3E%3C/svg%3E">
 <style>/*%%CSS%%*/</style>
 </head>
 <body>
@@ -35,7 +35,7 @@
   <symbol id="i-reload" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.700" stroke-linecap="round" d="M19.500 12a7.500 7.500 0 1 1-2.200-5.300"/><path fill="currentColor" d="M21 2.500V9h-6.500z"/></symbol>
   <symbol id="i-full" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
   <symbol id="i-dmg" viewBox="0 0 24 24"><path fill="currentColor" d="m12 1 2.500 6 6-2.500L18 10.500l5 3.500-6 1 .5 6.500L12 17.500 6.500 21.500 7 15l-6-1 5-3.500L3.500 4.500l6 2.500z"/></symbol>
-  <symbol id="i-crate" viewBox="0 0 24 24"><path fill="currentColor" d="M3 4h18v4H3zM3 9.500h18V20H3z"/><path stroke="#10261f" stroke-width="1.600" d="m5 19 14-9"/></symbol>
+  <symbol id="i-crate" viewBox="0 0 24 24"><path fill="currentColor" d="M3 4h18v4H3zM3 9.500h18V20H3z"/><path stroke="#12204a" stroke-width="1.600" d="m5 19 14-9"/></symbol>
   <symbol id="i-aim" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.500" fill="none" stroke="currentColor" stroke-width="2.200"/><path stroke="currentColor" stroke-width="2.200" stroke-linecap="round" d="M12 2v5M12 17v5M2 12h5M17 12h5"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12 4.500c5 0 9 3.500 11 7.500-2 4-6 7.500-11 7.500S3 16 1 12c2-4 6-7.500 11-7.500zm0 3a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9zm0 2.300a2.200 2.200 0 1 1 0 4.400 2.200 2.200 0 0 1 0-4.400z"/></symbol>
   <symbol id="i-storm" viewBox="0 0 24 24"><path fill="currentColor" d="M13.500 1.500 4.500 13.500h6L9 22.500l10.500-13h-6.500z"/></symbol>
@@ -43,6 +43,8 @@
 
 <canvas id="gl" aria-label="Rumblewood game view"></canvas>
 <canvas id="ov" aria-hidden="true"></canvas>
+<div id="fps" hidden></div>
+<section id="perf" hidden aria-label="Performance monitor"><canvas width="240" height="56"></canvas><dl class="rows"></dl><div class="log"></div></section>
 <div id="vignette" aria-hidden="true"></div>
 
 <!-- Head-up display -->
@@ -93,7 +95,7 @@
       <button class="iconbtn mute" aria-label="Mute sound"><svg><use href="#i-sound"/></svg></button><button id="btnFull" class="iconbtn" aria-label="Full screen"><svg><use href="#i-full"/></svg></button><button id="btnSettings" class="iconbtn" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
     </header>
     <div class="menu-left">
-      <h1 class="logo"><span>Rumble</span><span>wood</span><small>Last beast standing</small></h1>
+      <h1 class="logo"><span>Rumble</span><span>wood</span><small>Christmas Edition</small></h1>
       <nav class="menu-nav">
         <button id="btnHeroes" class="signpost"><svg><use href="#i-paw"/></svg><span>Choose your animal</span></button>
         <button id="btnDaily" class="signpost"><svg><use href="#i-gift"/></svg><span>Daily rewards</span><i class="dot" hidden></i></button>
@@ -122,8 +124,12 @@
 <div id="toast" class="toast" aria-live="polite"></div>
 
 <div id="loading" class="loading">
-  <div class="contours" aria-hidden="true"></div>
-  <h1 class="logo"><span>Rumble</span><span>wood</span><small>Last beast standing</small></h1>
+  <svg class="scene" viewBox="0 0 1600 420" aria-hidden="true"><defs><g id="fir"><path d="M0-150 34-92 18-96 50-40 28-46 62 14H-62L-28-46-50-40-18-96-34-92z"/><path fill="#fff" d="M0-150 34-92 16-99 6-106-8-97-20-101-34-92zM18-96 50-40 30-49 14-56-4-46-24-55-50-40-18-96-4-88zM28-46 62 14 40 4 22-6 2 6-20-5-40 3-62 14-28-46-6-36z" opacity=".92"/></g></defs>
+    <path fill="#5d7fca" d="M0 190c190-70 330-60 520-12s350 26 540-30 380-24 540 40v232H0z"/><g fill="#28508f"><use href="#fir" transform="translate(170 176) scale(.5)"/><use href="#fir" transform="translate(236 168) scale(.62)"/><use href="#fir" transform="translate(1060 152) scale(.6)"/><use href="#fir" transform="translate(1120 150) scale(.46)"/><use href="#fir" transform="translate(1440 154) scale(.66)"/></g>
+    <path fill="#a9c2ee" d="M0 262c240-64 420 4 660 6s400-76 620-60 230 44 320 40v172H0z"/><g transform="translate(1262 176)"><path fill="#53301f" d="M-66 0H66V74H-66z"/><path fill="#fff" d="M-88 8 0-62 88 8 78 22 0-36-78 22z"/><path fill="#7a2733" d="M30-62h20v38l-20-16z"/><path fill="#fff" d="M26-68h28v10H26z"/><rect class="win" x="-46" y="22" width="30" height="28" rx="3" fill="#ffd36a"/><rect class="win" x="16" y="22" width="30" height="28" rx="3" fill="#ffd36a"/></g><g fill="#1d5a4c"><use href="#fir" transform="translate(90 262) scale(1.15)"/><use href="#fir" transform="translate(330 250) scale(.86)"/><use href="#fir" transform="translate(1400 240) scale(1.0)"/><use href="#fir" transform="translate(1510 240) scale(1.32)"/></g>
+    <path fill="#f3f7ff" d="M0 344c300-60 520 10 820 12s520-56 780-30v94H0z"/></svg>
+  <div class="flakes" aria-hidden="true"><i></i><i></i><i></i></div>
+  <h1 class="logo"><span>Rumble</span><span>wood</span><small>Christmas Edition</small></h1>
   <div class="trail" role="progressbar" aria-label="Loading"><i id="loadbar"></i></div>
   <p id="tip"></p>
 </div>

@@ -1,6 +1,6 @@
 // The cast. Each hero is one sculpted, skinned mesh plus a rest skeleton. Facing +Z, feet at y = 0.
-const BONES = ['root', 'hips', 'chest', 'head', 'armL', 'armR', 'legL', 'legR', 'tail1', 'tail2', 'tail3', 'earL', 'earR', 'eyes', 'jaw'];
-const BONE_PARENT = { hips: 'root', chest: 'hips', head: 'chest', armL: 'chest', armR: 'chest', legL: 'hips', legR: 'hips', tail1: 'hips', tail2: 'tail1', tail3: 'tail2', earL: 'head', earR: 'head', eyes: 'head', jaw: 'head' };
+const BONES = ['root', 'hips', 'chest', 'head', 'armL', 'armR', 'legL', 'legR', 'tail1', 'tail2', 'tail3', 'earL', 'earR', 'eyes', 'jaw', 'hat'];
+const BONE_PARENT = { hips: 'root', chest: 'hips', head: 'chest', armL: 'chest', armR: 'chest', legL: 'hips', legR: 'hips', tail1: 'hips', tail2: 'tail1', tail3: 'tail2', earL: 'head', earR: 'head', eyes: 'head', jaw: 'head', hat: 'head' };
 const BONE_ID = Object.fromEntries(BONES.map((b, i) => [b, i]));
 
 const SKINS = {
@@ -93,8 +93,8 @@ const HERO_ART = {
       s.paint([0.23, 1.3, 0.42], [0.055, 0.17, 0.2], p.ringB, { mirror: true, rot: [0, 0, -0.25], soft: 0.03 });
       addEye(s, 0.215, 1.5, 0.365, 0.145, p.eye, p.fur, { tilt: 0.3, lid: 0.27 });
       s.extra(new THREE.SphereGeometry(1, 12, 10), { bone: 'head', mat: M4(0, 1.41, 0.52, 0, 0, 0, [0.065, 0.05, 0.05]), color: INK, gloss: 1 });
-      s.extra(torus(0.29, 0.1), { bone: 'chest', mat: M4(0, 1.09, 0.02, Math.PI / 2 - 0.12, 0, 0, [1, 0.95, 1]), color: hexLin(p.cloth) });
-      s.extra(new THREE.BoxGeometry(0.17, 0.42, 0.06), { bone: 'chest', mat: M4(0.2, 0.93, -0.33, -0.45, 0.2, 0.25), color: hexLin(p.cloth) });
+      s.extra(torus(0.29, 0.1), { bone: 'chest', mat: M4(0, 1.09, 0.02, Math.PI / 2 - 0.12, 0, 0, [1, 0.95, 1]), colorFn: l => (Math.sin(Math.atan2(l.y, l.x) * 9) > 0.25 ? hexLin('#fbf6ee') : hexLin(p.cloth)) });
+      s.extra(new THREE.BoxGeometry(0.17, 0.42, 0.06, 1, 6), { bone: 'chest', mat: M4(0.2, 0.93, -0.33, -0.45, 0.2, 0.25), colorFn: l => (Math.sin(l.y * 30) > 0.2 ? hexLin('#fbf6ee') : hexLin(p.cloth)) });
       // goggles
       s.extra(torus(0.435, 0.04, 30), { bone: 'head', mat: M4(0, 1.72, 0.01, Math.PI / 2 + 0.34, 0, 0, [1.0, 0.86, 1]), color: hexLin(p.dark) });
       for (const x of [-0.15, 0.15]) {
@@ -288,9 +288,9 @@ function heroGeometry(id, skin = 'base') {
   const key = id + '/' + skin;
   if (!heroGeoCache[key]) {
     const s = new Sculpt(), gb = new GeoBuilder('skin');
-    HERO_ART[id].sculpt(s, SKINS[id][skin] || SKINS[id].base);
+    HERO_ART[id].sculpt(s, SKINS[id][skin] || SKINS[id].base); dress(s, id);
     s.into(gb, { cell: 0.043, bones: BONE_ID, tint: (x, y, z, c) => mixCol(c, [c[0] * 0.72, c[1] * 0.7, c[2] * 0.82], smooth(0.9, 0.0, y) * 0.5) });
-    heroGeoCache[key] = gb.build();
+    OUTFIT[id].wear(gb); heroGeoCache[key] = gb.build();
   }
   return heroGeoCache[key];
 }

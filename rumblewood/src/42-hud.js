@@ -32,7 +32,7 @@ class Hud {
     const w = this.w, e = this.e, t = this.g.thumbs, Z = w.zone, sc = v => `scaleX(${v.toFixed(3)})`, sy = v => (v > 0.002 ? `scaleY(${v.toFixed(2)})` : 'scaleY(0)');
     if (this.set(e.alive, 'text', w.alive)) this.bump(e.alive); if (this.set(e.kills, 'text', w.player.stats.kills) && w.player.stats.kills) this.bump(e.kills); this.set(e.clock, 'text', fmtTime(w.time));
     // zone line
-    const d = hyp(me.x - Z.x, me.z - Z.z) - Z.r, dn = Z.next ? hyp(me.x - Z.next.x, me.z - Z.next.z) - Z.next.r : -1, out = d > 0; let msg, time = Math.ceil(Math.max(0, Z.t)); if (out) msg = 'Get out of the storm!'; else if (Z.mode === 'wait') msg = dn > 0 ? 'Move to the white ring' : 'Storm closes in'; else if (Z.mode === 'shrink') msg = dn > 0 ? 'Storm is moving. Run!' : 'Storm is moving'; else { msg = 'Nowhere left to hide'; time = 0; }
+    const d = hyp(me.x - Z.x, me.z - Z.z) - Z.r, dn = Z.next ? hyp(me.x - Z.next.x, me.z - Z.next.z) - Z.next.r : -1, out = d > 0; let msg, time = Math.ceil(Math.max(0, Z.t)); if (out) msg = 'Get out of the blizzard!'; else if (Z.mode === 'wait') msg = dn > 0 ? 'Move to the white ring' : 'Blizzard closes in'; else if (Z.mode === 'shrink') msg = dn > 0 ? 'Blizzard is moving. Run!' : 'Blizzard is moving'; else { msg = 'Nowhere left to hide'; time = 0; }
     this.set(e.zonetext, 'text', w.live ? msg : 'Get ready'); this.set(e.zonetime, 'text', w.live && time ? fmtTime(time) : ''); this.set(e.zone, '.hot', Z.mode === 'shrink' && !out); this.set(e.zone, '.danger', out);
     const b = w.map.shore(me.x, me.z) < 5 ? 'Shell Beach' : hyp(me.x, me.z) < 12 ? 'The Rumblestones' : BIOME_NAMES[w.map.biome(me.x, me.z)]; this.set(e.biome, 'text', b);
     this.mapT -= dt; if (this.mapT <= 0) { this.mapT = 0.09; this.drawMap(me); }

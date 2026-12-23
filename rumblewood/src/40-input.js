@@ -13,9 +13,9 @@ class Input {
   release() { this.keys.clear(); this.down = false; this.move = this.fire = this.abil = null; this.aimDir = null; this.paint(); }
   key(e, on) {
     if (e.target instanceof HTMLInputElement && e.target.type === 'text') return; const c = e.code, g = this.g; if (on) g.audio.unlock();
-    if (c === 'Escape' && on && !e.repeat) { g.escape(); return; } if (!g.playing) { this.keys.delete(c); return; }
+    if (c === 'Escape' && on && !e.repeat) { g.escape(); return; } if (c === 'F3' && on) { e.preventDefault(); if (!e.repeat) { const S = g.save.settings; S.perf = !S.perf; g.applySettings(); Save.write(); } return; } if (c === 'KeyN' && on && !e.repeat) { g.toggleMute(); return; } if (!g.playing) { this.keys.delete(c); return; }
     if (/^(Arrow|Space|Tab)/.test(c)) e.preventDefault(); if (!on) { this.keys.delete(c); return; } if (e.repeat) return; this.keys.add(c); if (this.touch) this.setTouch(false), this.keys.add(c);
-    const map = { Space: 'ability', KeyR: 'reload', KeyQ: 'heal', KeyF: 'heal', KeyE: 'pickup' }; if (map[c]) this.q[map[c]] = true; if (/^Digit[123]$/.test(c)) this.q.slot = +c[5] - 1; if (c === 'KeyM' || c === 'Tab') g.hud.bigMap(); if (c === 'KeyN') g.toggleMute();
+    const map = { Space: 'ability', KeyR: 'reload', KeyQ: 'heal', KeyF: 'heal', KeyE: 'pickup' }; if (map[c]) this.q[map[c]] = true; if (/^Digit[123]$/.test(c)) this.q.slot = +c[5] - 1; if (c === 'KeyM' || c === 'Tab') g.hud.bigMap();
   }
   sticks(on) {
     const { zone, fire, abil, stick } = this.el, R = 58, start = (e, o = {}) => ({ id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, m: 0, t: performance.now(), ...o }), track = (s, e) => { let dx = e.clientX - s.x0, dy = e.clientY - s.y0; const l = hyp(dx, dy); if (s.follow && l > R) { s.x0 += dx * (1 - R / l); s.y0 += dy * (1 - R / l); dx = e.clientX - s.x0; dy = e.clientY - s.y0; } const k = Math.min(1, R / (l || 1)); s.dx = dx * k / R; s.dy = dy * k / R; s.m = hyp(s.dx, s.dy); if (s.m > 0.28) s.dragged = true; };
