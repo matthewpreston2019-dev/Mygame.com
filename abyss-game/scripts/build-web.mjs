@@ -20,7 +20,8 @@ const script = readFileSync(join(assets, js[0]), 'utf8').replace(/<\/script/gi, 
 const styles = css.map((f) => readFileSync(join(assets, f), 'utf8').replace(/<\/style/gi, '<\\/style')).join('\n')
 const favicon = 'data:image/svg+xml;base64,' + Buffer.from(readFileSync('public/favicon.svg')).toString('base64')
 
-const page = `<title>ABYSS Deep Trivia</title>
+const page = `<meta charset="utf-8">
+<title>ABYSS Deep Trivia</title>
 <meta name="description" content="A deep-ocean trivia game: answer correctly, but answer rare.">
 <meta name="theme-color" content="#020617">
 <link rel="icon" href="${favicon}">

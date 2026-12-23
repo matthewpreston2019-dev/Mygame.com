@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { compileQuestion } from '../compile'
-import { matchAnswer } from '../matcher'
+import { inputKey, matchAnswer, suggestAnswer } from '../matcher'
+import { estimateShares } from '../rarity'
 import { normalize } from '../normalize'
 import { dailyNumber, hashString, mulberry32 } from '../rng'
-import { pointsForShare, SCORING, tierForShare, zipfShares } from '../scoring'
-import type { QuestionDef } from '../types'
+import { depthForPoints, explainTier, pointsForShare, pointsForTier, SCORING, tierForAnswer, tierForShare, zipfShares } from '../scoring'
+import { TIERS, type QuestionDef } from '../types'
 
 const def: QuestionDef = {
   id: 't',
@@ -74,11 +75,60 @@ describe('scoring', () => {
     for (const a of q.answers.slice(1)) expect(a.points).toBeGreaterThanOrEqual(q.answers[0].points)
   })
   it('assigns tiers', () => {
-    expect(tierForShare(0.3)).toBe('common')
-    expect(tierForShare(0.08)).toBe('uncommon')
+    expect(tierForShare(0.3)).toBe('surface')
+    expect(tierForShare(0.1)).toBe('reef')
+    expect(tierForShare(0.05)).toBe('twilight')
     expect(tierForShare(0.03)).toBe('rare')
-    expect(tierForShare(0.015)).toBe('epic')
-    expect(tierForShare(0.002)).toBe('legendary')
+    expect(tierForShare(0.01)).toBe('abyssal')
+    expect(tierForShare(0.002)).toBe('leviathan')
+  })
+  it('uses the six fixed point values and 10 m per point', () => {
+    expect(TIERS.map(pointsForTier)).toEqual([10, 15, 30, 60, 85, 100])
+    expect(depthForPoints(700)).toBe(7000)
+  })
+  it('keeps Leviathan for the rarest 30% of a list', () => {
+    expect(tierForAnswer(0.001, 0, 10)).not.toBe('leviathan')
+    expect(tierForAnswer(0.001, 9, 10)).toBe('leviathan')
+  })
+  it('compiled answers get fixed points and never get cheaper with rank', () => {
+    for (const a of q.answers) expect([10, 15, 30, 60, 85, 100]).toContain(a.points)
+  })
+  it('explains every score', () => {
+    for (const a of q.answers) expect(explainTier(a, q.answers.length).length).toBeGreaterThan(10)
+  })
+})
+
+describe('rarity estimates', () => {
+  it('fall back to the Zipf prior with no data', () => {
+    const s = estimateShares(10)
+    expect(s.reduce((a, b) => a + b, 0)).toBeCloseTo(1)
+    expect(s[0]).toBeGreaterThan(s[9])
+  })
+  it('move towards observed counts', () => {
+    const s = estimateShares(3, undefined, new Map([[2, 10000]]))
+    expect(s[2]).toBeGreaterThan(s[0])
+  })
+})
+
+describe('retry helpers', () => {
+  it('suggests a close but not-quite-accepted spelling', () => {
+    expect(suggestAnswer(q, 'Slovkaia')?.canonical).toBeDefined()
+    expect(suggestAnswer(q, 'zzzzzz')).toBeNull()
+  })
+  it('gives the same key for repeated wrong guesses', () => {
+    expect(inputKey(q, '  SPAIN ')).toBe(inputKey(q, 'spain'))
+  })
+  it('accepts British and American spellings', () => {
+    const c = compileQuestion({ ...def, id: 'c', answers: ['Colour', 'Theatre', 'Organisation', 'Jewellery'] })
+    expect(matchAnswer(c, 'color').answer?.canonical).toBe('Colour')
+    expect(matchAnswer(c, 'theater').answer?.canonical).toBe('Theatre')
+    expect(matchAnswer(c, 'organization').answer?.canonical).toBe('Organisation')
+    expect(matchAnswer(c, 'jewelry').answer?.canonical).toBe('Jewellery')
+  })
+  it('parses answer notes', () => {
+    const c = compileQuestion({ ...def, id: 'n', answers: ['Burma::Now Myanmar', 'Siam', 'Ceylon'] })
+    expect(c.answers[0].canonical).toBe('Burma')
+    expect(c.answers[0].note).toBe('Now Myanmar')
   })
 })
 

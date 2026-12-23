@@ -188,7 +188,7 @@ export function RevealPanel({ question, result, isLast, onNext }: Props) {
             {question.fact}
           </p>
         )}
-        {question.source && <p className="mt-1 text-sm leading-tight text-mist/60">Answer list checked against: {question.source}</p>}
+        {question.source && <p className="mt-1 text-sm leading-tight text-mist/60">Reference: {question.source}</p>}
       </motion.section>
 
       <div className="action-dock mx-auto mt-auto w-full max-w-2xl !mx-auto sm:!px-0">

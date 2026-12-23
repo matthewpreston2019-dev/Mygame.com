@@ -240,6 +240,9 @@ export const useGame = create<GameState>()((set, get) => ({
       finish(false)
       return
     }
+    // Questions already shown count as seen, so quitting doesn't bring them straight back.
+    const shown = s.questions.slice(0, s.index + (s.phase === 'question' || s.phase === 'reveal' ? 1 : 0))
+    if (shown.length) useProfile.getState().markSeen(shown.map((q) => q.id))
     set({ ...initial })
   },
 

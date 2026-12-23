@@ -12,7 +12,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "validate:data": "vitest run src/engine/__tests__/questionBank.test.ts",
-    "build:web": "node scripts/build-web.mjs"
+    "build:web": "node scripts/build-web.mjs",
+    "db": "vite-node scripts/db.ts"
   },
   "dependencies": {
     "@fontsource/press-start-2p": "^5.3.0",

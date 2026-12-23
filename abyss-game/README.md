@@ -2,9 +2,9 @@
 
 *Dive deeper. Answer rarer.*
 
-ABYSS is a retro pixel-art underwater trivia game. Every question has many correct answers ("Name a country in South America"). You get one answer and 25 seconds. **The rarer your correct answer, the more points you score and the deeper your diver, Pip the octopus, sinks.** Seven questions take you from the sunlit surface toward the hadal trench floor at 10,500 m.
+ABYSS is a retro pixel-art underwater trivia game. Every question has many correct answers ("Name a country in South America"). **Keep guessing until you find a correct one before the 25-second timer runs out. The rarer your answer, the more points you score and the deeper Pip the octopus dives.** Seven questions take you from the sunlit surface down to the trench floor at 7,000 m.
 
-This is a standalone project. It doesn't depend on any other project in this repository.
+Everything is free and unlimited: no energy, no daily caps, no paywalls and no premium currency. This is a standalone project and doesn't depend on anything else in this repository.
 
 ## Run it
 
@@ -18,88 +18,152 @@ npm run dev          # http://localhost:5173
 | --- | --- |
 | `npm run dev` | Development server with hot reload |
 | `npm run build` | Type-check and build to `dist/` |
+| `npm run build:web` | Single self-contained `dist-web/abyss.html` |
 | `npm run preview` | Serve the production build |
-| `npm run typecheck` | TypeScript only |
-| `npm run lint` | ESLint |
+| `npm run lint` / `npm run typecheck` | ESLint / TypeScript |
 | `npm test` | Unit tests plus validation of the whole question database |
+| `npm run db` | Database report: counts per category plus any problems |
+| `npm run db -- new.json` | Validate an import file (array of question definitions) against the schema and the existing database |
 
-## Features
+## How a question works
 
-- **The dive**: 7 questions, 25 s each, one answer per question. The gameplay screen is a pixel-art ocean rendered to a low-resolution canvas. It has rock walls, kelp, coral, fish, jellyfish, squid and anglerfish, bubbles, marine snow, light rays, and a depth ruler down the left edge. It gets darker the deeper you go, until only your lantern and bioluminescence remain.
-- **Descent**: after each answer the whole world scrolls as your diver sinks by the depth you earned. Speed lines, a bubble trail and a falling chiptune sweep play during the descent. Rare, Epic and Legendary answers add sparks, a flash and (Epic+) a screen shake.
-- **Arcade HUD**: depth meter and zone, score, seven question pips coloured by rarity, pause and sound. Answers go in through a terminal-style input, a pink DIVE button and a segmented 25-second timer.
-- **Results**: final depth and zone, score, a step-chart descent log, every answer with correctness, rarity, points and metres, and a percentile against your own previous dives (shown once you have 3 or more). No made-up global percentile is shown.
-- **Daily Dive**: one deterministic set of 7 questions per calendar date, the same for every player, one attempt, with streaks.
-- **Progression**: XP and levels, diver titles and 15 achievements. Stats, history and a local leaderboard all persist in `localStorage`.
-- **Share cards**: a pixel-style PNG card plus an emoji text summary.
-- **Settings**: sound and volume, countdown ticks, reduced motion (no scrolling tween, shake or ambient motion), diver name, export/import and optional cloud save.
-- Pixel fonts (Press Start 2P, VT323) are bundled and sound effects are synthesised, so the game works fully offline.
+1. Type an answer and press **Enter**.
+2. **Wrong?** "Not quite! Try another answer." The input shakes and keeps focus, and the timer keeps running. Guesses are unlimited.
+   - Entering the same wrong answer again is blocked ("Already tried …") and isn't counted twice.
+   - A close misspelling that isn't safe to auto-accept gets a **"Did you mean …?"** button.
+3. **Right?** The reveal shows:
+   - your answer and the canonical answer
+   - the tier, points and metres
+   - every wrong guess you made
+   - why the answer got that score ("ranked #7 of 9 in the curated list, roughly 3.8% of divers…")
+   - any note on the answer, a fact, and the most common and rarest answers
+   - a reference for the answer list
+   - **CONTINUE**
+4. **Time's up?** The answers and explanation are revealed. In Endless this costs a life.
 
-## Scoring (configurable in `src/engine/scoring.ts`)
+## Rarity tiers
 
-1. Answers in each question are written **in order from most to least common**. Each answer's estimated share of players follows a Zipf distribution over its rank: `share ∝ 1 / rank^1.15`.
-2. `points = 10 + 90 × min(1, log(1/share) / log(200))`. Each halving of popularity adds the same number of points. Anything at or below a 0.5% share scores 100.
-3. Wrong answers or no answer score 0.
-4. **Depth** = points × 15 m (`depthPerPoint`). A common answer sinks you about 150–400 m and a legendary one about 1,500 m. A wrong answer doesn't move you. The maximum is 10,500 m.
+| Tier | Points | Depth | Estimated share of players |
+| --- | --- | --- | --- |
+| Surface | 10 | 100 m | ≥ 15% |
+| Reef | 15 | 150 m | 8–15% |
+| Twilight | 30 | 300 m | 4–8% |
+| Rare | 60 | 600 m | 2–4% |
+| Abyssal | 85 | 850 m | 0.8–2% |
+| Leviathan | 100 | 1,000 m | < 0.8%, and in the rarest 30% of the list |
 
-Tiers by share: Common ≥ 15%, Uncommon ≥ 6%, Rare ≥ 2.5%, Epic ≥ 1%, Legendary < 1%.
+1 point = 10 m, so 7 Leviathans = 7,000 m. All values live in `src/engine/scoring.ts`.
 
-The popularity rankings are curated estimates, not crowd data. The UI says "estimated" wherever it shows a share.
+**How rarity is estimated.** Each question's answers are authored from most to least common. A Zipf curve (`share ∝ 1/rank^1.15`) turns rank into an estimated share, and the share picks the tier. These are **curated estimates, not player data**, and the game says so on every reveal. `src/engine/rarity.ts` has a ready hook (`estimateShares`) that blends real answer counts into the estimate with a Dirichlet prior once frequency data exists. No such data is collected yet, and no counts are invented.
 
-## Question engine
+## Modes
 
-- **283 questions** and **6,863 accepted answers** across geography, animals, sports, science, history, entertainment, gaming, food and miscellany.
-- Handwritten packs live in `src/data/packs/*.ts`. More questions are generated from structured datasets in `src/data/datasets` (all 118 elements, all 50 US states, about 200 countries with capitals, continents, landlocked status and EU membership).
-- Answer matching (`src/engine/normalize.ts`, `matcher.ts`) handles:
-  - case, accents, punctuation, spacing and leading articles
-  - `&`/`and`, `St.`/`Saint`
-  - Roman numerals (`Henry VIII` = `Henry 8`)
-  - British/American spellings (colour/color, aluminium/aluminum, …)
-  - plurals and per-question filler words (`Red Sea` = `Red`)
-  - aliases
-  - typo tolerance through Damerau distance: 1 edit for 5+ characters, 2 edits for 10+. The first letter must match and the match must be unambiguous.
-- `npm test` checks every question: unique IDs, no match key shared between two answers in the same question, every alias resolving to its own answer, and complete datasets.
+| Mode | Rules | Ranked |
+| --- | --- | --- |
+| Unlimited Dive | 7 random questions, unseen ones first | ✓ |
+| Daily Dive | Same 7 questions per date for everyone, one official attempt, streaks | ✓ |
+| Endless | 3 lives, a timeout costs one, questions get harder; best run saved | ✓ |
+| Category Dive | Pick any mix of the 31 categories | local |
+| Expeditions | Into Orbit, Animal Kingdom, Football Legends, Gaming Universe, Cinema Deep, Winter Festival, Time Trench, Lab Descent | local |
+| Practice | Optional timer, a REVEAL button, no XP or rankings | – |
 
-### Adding a question pack
+To add an expedition, append to `EXPEDITIONS` in `src/engine/expeditions.ts`, using categories, tags or both.
+
+**Avoiding repeats.** The profile remembers the last 1,500 questions shown, including ones from runs you quit. New runs draw only unseen questions while enough remain, then the ones seen longest ago.
+
+## Question database
+
+- **503 questions and about 14,300 accepted answers** across 31 categories:
+  - **Places and nature:** geography, capitals, animals, marine life, nature, science, space, human body
+  - **Past and belief:** history, ancient world, mythology
+  - **Sport and games:** sports, football, basketball, gaming, Minecraft
+  - **Screen, music and books:** entertainment, movies, TV, music, literature
+  - **Everyday and modern:** food, technology, inventions, architecture, vehicles, people, internet
+  - **Other:** seasonal, miscellaneous, unusual facts
+- Handwritten packs are in `src/data/packs/*.ts`. Generated questions come from complete datasets in `src/data/datasets`: all 118 elements, all 50 US states, about 200 countries with capitals and continents.
+- `src/data/recategorise.ts` moves older questions into the newer, finer categories without changing their ids, so saves and history still match.
+- Each question can carry a `source`, shown as **"Reference:"**, and a fact. Answers can carry a note with `::` (e.g. `Burma::Now Myanmar`).
+
+**Data limits (honest notes)**
+
+- References name where a list can be checked, such as the IUCN Red List, Minecraft Wiki or Nobel Prize records. The build environment couldn't reach those sites, so lists were written from knowledge and are **not live-verified**. Spot-check before relying on them.
+- Open-ended lists ("Name a rock band") can't be exhaustive. A real but missing answer is rejected as wrong. Uncertain entries were removed rather than guessed.
+- Time-sensitive questions are bounded by date ("up to 2025", "as of 2026") so they don't silently go stale.
+
+### Answer matching
+
+`src/engine/normalize.ts` and `matcher.ts` handle:
+
+- case, accents, punctuation, spacing and leading articles
+- `&` and `and`; `St.` and `Saint`
+- Roman numerals (`Henry VIII` = `Henry 8`)
+- **UK and US spellings**: colour/color, theatre/theater, organise/organize, catalogue/catalog, defence/defense, jewellery/jewelry, aubergine/eggplant, mum/mom …
+- plurals, aliases and per-question filler words
+- typo tolerance with Damerau distance: 1 edit at 5+ characters, 2 at 10+. The first letter must match and the match must be unambiguous.
+
+Each question builds a lookup map once, so a check is a few map lookups however long the list is.
+
+### Adding questions
 
 ```ts
 // src/data/packs/oceans.ts
 import { pack } from './define'
-export default pack('science', 'ocean', [
-  ['trenches', 'h', 'Name an ocean trench', 'Mariana; Tonga; Kermadec; Kuril–Kamchatka|Kuril; Philippine', { strip: ['trench'], fact: '…' }],
+export default pack('marine', 'ocean', [
+  ['trenches', 'h', 'Name an ocean trench', 'Mariana; Tonga; Kermadec; Kuril–Kamchatka|Kuril; Philippine',
+    { strip: ['trench'], fact: '…', source: 'GEBCO gazetteer', tags: ['deep'] }],
 ])
 ```
 
-Then register it in `src/data/index.ts` and run `npm test`.
+Register the pack in `src/data/index.ts`, then run `npm run db` and `npm test`. Both tools reject:
 
-## Online features (optional)
+- duplicate ids or wording
+- an answer listed twice
+- two answers sharing a match key
+- aliases that don't resolve to their own answer
+- unknown categories
 
-The game is fully playable with no backend. Profile, stats, history, achievements, themes and the local leaderboard all persist in `localStorage`.
+## Saves
 
-To enable the **online leaderboard** and **cloud save**:
+The profile persists in `localStorage` (`abyss-profile-v1`, schema version 2). Older saves are **migrated automatically**: the five old tier names map onto the six new ones, best depth is recomputed, and XP, history, achievements and settings carry over. The same migration runs on imported save files.
 
-1. Create a Supabase project and run `supabase/schema.sql` in its SQL editor.
-2. Enable **Authentication → Anonymous sign-ins**.
-3. Copy `.env.example` to `.env` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, then restart the dev server or rebuild.
+## Leaderboards
 
-Players are signed in anonymously, so there's no email or password. The SDK is lazy-loaded and only downloaded when online features are configured. Row-level security limits each user to inserting their own scores and reading or writing their own cloud save. Scores are submitted by the client, so they can't be fully protected against tampering. For competitive use, validate runs server-side (for example with an Edge Function that replays answers).
+- **Local boards** cover today's daily, Unlimited, Endless, each category mix and each expedition, plus personal bests. They are labelled as scores from this device only.
+- **Global boards** exist only when Supabase is configured. They show real submitted scores for Daily, Unlimited and Endless. There are no fake players.
+
+To enable them:
+
+1. Create a Supabase project and run `supabase/schema.sql`.
+2. Enable anonymous sign-ins.
+3. Copy `.env.example` to `.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. The anon key is public by design; row-level security protects the data.
+
+Scores are submitted by the client, so validate runs server-side before using them competitively.
+
+## Audio
+
+Everything is synthesised with Web Audio, so there are no audio files:
+
+- sound effects
+- a filtered brown-noise ocean ambience
+- a results chiptune
+
+Audio only starts after the first click or key press, to respect autoplay rules. Volume, sound, ambience and music each have a toggle in Setup.
 
 ## Architecture
 
 ```
 src/
-  engine/      types, normalization, matching, scoring, seeded RNG, question selection
-  data/        datasets, question packs, generated questions
-  state/       zustand stores: game state machine, persisted profile, navigation
-  lib/         audio synth, achievements, progression, cosmetics, share card, online layer
-  components/  ocean background, UI kit, game widgets (timer, countdown, reveal, celebration)
-  screens/     menu, lobby, game, results, daily, leaderboard, profile, settings
+  engine/      types, normalization, matching, scoring, rarity model, RNG, selection, expeditions
+  data/        datasets, question packs, recategorisation
+  state/       zustand stores: game state machine, persisted profile (+ migration), navigation
+  lib/         audio, achievements, progression, cosmetics, share card, online layer
+  components/  pixel ocean (canvas: Pip, submarine, creatures), UI kit, game widgets
+  screens/     menu, modes, game, results, daily, leaderboard, profile, settings
+scripts/       build-web (single-file build), db (report / import validator)
 ```
 
 Stack: React 19, TypeScript, Vite, Tailwind CSS 4, Framer Motion, Zustand, optional Supabase.
 
-## Publishing as a website (GitHub Pages)
+## Publishing (GitHub Pages)
 
-`.github/workflows/abyss-pages.yml` tests, builds and deploys the game to GitHub Pages on every push to `main` that touches `abyss-game/`. It can also be started by hand from the Actions tab.
-
-One-time setup: in the repository go to **Settings → Pages** and set **Source** to **GitHub Actions**. The game is then served at `https://<owner>.github.io/<repo>/`.
+`.github/workflows/abyss-pages.yml` tests, builds and deploys on pushes to `main` that touch `abyss-game/`. One-time setup: **Settings → Pages → Source: GitHub Actions**.

@@ -1,6 +1,6 @@
 import type { Category, Difficulty, QuestionDef } from '../../engine/types'
 
-type Opts = string | { fact?: string; strip?: string[]; zipf?: number }
+type Opts = string | { fact?: string; strip?: string[]; zipf?: number; source?: string; tags?: string[] }
 
 /**
  * Compact authoring row:

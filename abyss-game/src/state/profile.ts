@@ -58,6 +58,44 @@ interface ProfileStore extends ProfileData {
   resetProgress: () => void
 }
 
+// Declared before the store: persist hydrates synchronously inside create(),
+// so anything migrate() touches must already be initialised.
+
+/** Old five-tier names → the current six tiers. */
+const LEGACY_TIER: Record<string, RarityTier> = { common: 'surface', uncommon: 'reef', rare: 'rare', epic: 'abyssal', legendary: 'leviathan' }
+const mapTier = (t: unknown): RarityTier | null => (typeof t === 'string' ? (LEGACY_TIER[t] ?? (t as RarityTier)) : null)
+
+/**
+ * Save migration. v0/v1 saves used five tiers (common…legendary) and 15 m per
+ * point; progress, XP, history and achievements carry over unchanged, tier
+ * names are renamed, and best depth is recomputed on the current scale.
+ */
+export function migrateProfile(persisted: unknown, version: number): Partial<ProfileData> {
+  const p = { ...((persisted ?? {}) as Record<string, unknown>) } as Record<string, unknown> & Partial<ProfileData>
+  if (version < 2) {
+    const oldCounts = (p.tierCounts ?? {}) as Record<string, number>
+    const counts: Record<RarityTier, number> = { surface: 0, reef: 0, twilight: 0, rare: 0, abyssal: 0, leviathan: 0 }
+    for (const [k, v] of Object.entries(oldCounts)) {
+      const t = mapTier(k)
+      if (t && t in counts) counts[t] += Number(v) || 0
+    }
+    p.tierCounts = counts
+    if (p.bestAnswer) p.bestAnswer = { ...p.bestAnswer, tier: mapTier(p.bestAnswer.tier) ?? 'surface' }
+    if (p.dailies) {
+      p.dailies = Object.fromEntries(Object.entries(p.dailies).map(([k, d]) => [k, { ...d, tiers: (d.tiers ?? []).map(mapTier) }]))
+    }
+    if (Array.isArray(p.history)) {
+      p.history = p.history.map((h) => ({
+        ...h,
+        results: (h.results ?? []).map((r) => (r.answer ? { ...r, answer: { ...r.answer, tier: mapTier(r.answer.tier) ?? 'surface' } } : r)),
+      }))
+    }
+    const bests = (p.bests ?? {}) as Record<string, number>
+    p.bestDepth = depthForPoints(Math.max(0, ...Object.values(bests).map((v) => Number(v) || 0)))
+  }
+  return p
+}
+
 export const useProfile = create<ProfileStore>()(
   persist(
     (set, get) => ({
@@ -202,41 +240,6 @@ export const useProfile = create<ProfileStore>()(
     },
   ),
 )
-
-/** Old five-tier names → the current six tiers. */
-const LEGACY_TIER: Record<string, RarityTier> = { common: 'surface', uncommon: 'reef', rare: 'rare', epic: 'abyssal', legendary: 'leviathan' }
-const mapTier = (t: unknown): RarityTier | null => (typeof t === 'string' ? (LEGACY_TIER[t] ?? (t as RarityTier)) : null)
-
-/**
- * Save migration. v0/v1 saves used five tiers (common…legendary) and 15 m per
- * point; progress, XP, history and achievements carry over unchanged, tier
- * names are renamed, and best depth is recomputed on the current scale.
- */
-export function migrateProfile(persisted: unknown, version: number): Partial<ProfileData> {
-  const p = { ...((persisted ?? {}) as Record<string, unknown>) } as Record<string, unknown> & Partial<ProfileData>
-  if (version < 2) {
-    const oldCounts = (p.tierCounts ?? {}) as Record<string, number>
-    const counts: Record<RarityTier, number> = { surface: 0, reef: 0, twilight: 0, rare: 0, abyssal: 0, leviathan: 0 }
-    for (const [k, v] of Object.entries(oldCounts)) {
-      const t = mapTier(k)
-      if (t && t in counts) counts[t] += Number(v) || 0
-    }
-    p.tierCounts = counts
-    if (p.bestAnswer) p.bestAnswer = { ...p.bestAnswer, tier: mapTier(p.bestAnswer.tier) ?? 'surface' }
-    if (p.dailies) {
-      p.dailies = Object.fromEntries(Object.entries(p.dailies).map(([k, d]) => [k, { ...d, tiers: (d.tiers ?? []).map(mapTier) }]))
-    }
-    if (Array.isArray(p.history)) {
-      p.history = p.history.map((h) => ({
-        ...h,
-        results: (h.results ?? []).map((r) => (r.answer ? { ...r, answer: { ...r.answer, tier: mapTier(r.answer.tier) ?? 'surface' } } : r)),
-      }))
-    }
-    const bests = (p.bests ?? {}) as Record<string, number>
-    p.bestDepth = depthForPoints(Math.max(0, ...Object.values(bests).map((v) => Number(v) || 0)))
-  }
-  return p
-}
 
 export function stripActions(s: ProfileStore | ProfileData): ProfileData {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars

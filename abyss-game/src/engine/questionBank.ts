@@ -88,7 +88,13 @@ export function pickQuestions({ categories = CATEGORIES, pool, count = SCORING.q
   if (!base.length) return []
   // Only consider the freshest slice, wide enough to satisfy the curve.
   const ordered = freshnessOrder(base, seen, rand)
-  const window = ordered.slice(0, Math.max(count * 4, Math.min(ordered.length, 40)))
+  // If enough unseen questions remain, never let a seen one into the window.
+  const seenSet = new Set(seen)
+  const unseen = ordered.findIndex((q) => seenSet.has(q.id))
+  const unseenCount = unseen === -1 ? ordered.length : unseen
+  let size = Math.max(count * 4, Math.min(ordered.length, 40))
+  if (unseenCount >= count) size = Math.min(size, unseenCount)
+  const window = ordered.slice(0, size)
   const cats = Array.from(new Set(window.map((q) => q.category)))
   const chosen: Question[] = []
   const used = new Set<string>()

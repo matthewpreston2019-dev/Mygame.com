@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useAnimationControls } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
 import { CATEGORY_META } from '../../engine/questionBank'
 import { SCORING } from '../../engine/scoring'
@@ -25,6 +25,11 @@ export function QuestionView({ question, number, total }: { question: Question; 
   const [value, setValue] = useState('')
   const [remaining, setRemaining] = useState(TOTAL)
   const [shake, setShake] = useState(0)
+  const shaker = useAnimationControls()
+  // Shake in place: re-keying the form would remount the input and drop focus.
+  useEffect(() => {
+    if (shake) void shaker.start({ x: [0, -6, 6, -4, 4, 0], transition: { duration: 0.3, ease: steps } })
+  }, [shake, shaker])
   const valueRef = useRef(value)
   const inputRef = useRef<HTMLInputElement>(null)
   valueRef.current = value
@@ -137,10 +142,8 @@ export function QuestionView({ question, number, total }: { question: Question; 
           </AnimatePresence>
         </div>
         <motion.form
-          key={shake}
           onSubmit={onSubmit}
-          animate={shake ? { x: [0, -6, 6, -4, 4, 0] } : undefined}
-          transition={{ duration: 0.3, ease: steps }}
+          animate={shaker}
           className="flex items-center gap-3 sm:gap-4"
         >
           {timed ? (
