@@ -63,7 +63,7 @@ class Menus {
     for (const w of b.querySelectorAll('.switch')) w.addEventListener('click', () => { const on = w.getAttribute('aria-checked') !== 'true', k = w.dataset.k; w.setAttribute('aria-checked', on); if (k === 'sound') { S.muted = !on; this.g.audio.applyVolumes(); this.muteIcon(); } else S[k] = on; this.g.applySettings(); Save.write(); }); b.querySelector('[data-act=done]').onclick = () => this.dismiss();
   }
   pause() {
-    const b = this.open('<h2>Paused</h2><p class="lead">The storm is holding its breath.</p><div class="cta"><button class="btn gold" data-act="resume">Resume</button><button class="btn" data-act="settings">Settings</button><button class="btn" data-act="guide">Field guide</button><button class="btn coral" data-act="leave">Leave match</button></div>', { onClose: () => this.g.resume() });
+    const b = this.open('<h2>Paused</h2><p class="lead">The storm is holding its breath.</p><div class="cta pause"><button class="btn gold" data-act="resume">Resume</button><button class="btn" data-act="settings">Settings</button><button class="btn" data-act="guide">Field guide</button><button class="btn coral" data-act="leave">Leave match</button></div>', { onClose: () => this.g.resume() });
     const act = { resume: () => this.dismiss(), settings: () => this.settings(() => this.pause()), guide: () => this.help(() => this.pause()), leave: () => { this.close(); this.g.toMenu(); } }; for (const q of b.querySelectorAll('[data-act]')) q.onclick = act[q.dataset.act]; // on the buttons, not the reused dialog body
   }
   help(back) {

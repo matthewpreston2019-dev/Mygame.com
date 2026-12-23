@@ -54,11 +54,17 @@ const fbm2 = (x, y, oct = 3) => {
   return s / n;
 };
 
-/** Persistent profile. Falls back to memory when storage is blocked (private windows, sandboxed frames). */
+/**
+ * Persistent profile, kept in two places: localStorage (instant) and IndexedDB (backup). Chromium sometimes hands a page
+ * opened from disk an empty or outdated localStorage after a reload, so every save carries a revision and the newest wins.
+ * Falls back to memory when both are blocked (private windows, sandboxed frames).
+ */
 const Save = {
   KEY: 'rumblewood.v1',
   data: null,
+  db: null,
   defaults: () => ({
+    rev: 0,
     name: 'Ranger', coins: 400, gems: 10, xp: 0, trophies: 0, hero: 'ruko', skins: {}, owned: {}, unlocked: ['ruko', 'magnus', 'torva', 'glib', 'isolde', 'thistle'],
     stats: { matches: 0, wins: 0, kills: 0, damage: 0, bestRank: 0, bestKills: 0, playTime: 0, heroes: {} },
     daily: { day: 0, last: '' },
@@ -66,18 +72,33 @@ const Save = {
     seenHelp: false,
   }),
   load() {
-    const d = Save.defaults();
-    let raw = null;
-    try { raw = JSON.parse(localStorage.getItem(Save.KEY)); } catch { /* storage unavailable or corrupt: start fresh */ }
-    if (raw && typeof raw === 'object') {
-      for (const k in d) {
-        if (raw[k] === undefined || typeof raw[k] !== typeof d[k]) continue;
-        d[k] = d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) ? { ...d[k], ...raw[k] } : raw[k];
-      }
-    }
-    Save.data = d;
-    return d;
+    Save.data = Save.defaults();
+    try { Save.adopt(localStorage.getItem(Save.KEY)); } catch { /* storage unavailable: start fresh */ }
+    Save.open().catch(() => {});
+    return Save.data;
   },
-  write() { try { localStorage.setItem(Save.KEY, JSON.stringify(Save.data)); } catch { /* play on without persistence */ } },
+  /** Copies a stored profile into the live one if it is newer; unknown or mistyped fields are ignored. */
+  adopt(json) {
+    let raw; try { raw = JSON.parse(json); } catch { return; }
+    const d = Save.data; if (!raw || typeof raw !== 'object' || (raw.rev || 0) < d.rev) return;
+    for (const k in d) {
+      if (raw[k] === undefined || raw[k] === null || typeof raw[k] !== typeof d[k] || Array.isArray(raw[k]) !== Array.isArray(d[k])) continue;
+      if (typeof d[k] === 'object' && !Array.isArray(d[k])) Object.assign(d[k], raw[k]); else d[k] = raw[k];
+    }
+  },
+  open() {
+    return Save.db ||= new Promise((ok, no) => { const q = indexedDB.open('rumblewood', 1); q.onupgradeneeded = () => q.result.createObjectStore('saves'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+  },
+  /** Boot step: picks up the backup when it is ahead of localStorage. Never blocks the game for more than a second. */
+  async sync() {
+    const read = Save.open().then(db => new Promise(ok => { const q = db.transaction('saves').objectStore('saves').get(Save.KEY); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }));
+    const json = await Promise.race([read.catch(() => null), wait(1000)]); if (json) Save.adopt(json);
+  },
+  write() {
+    const rev = ++Save.data.rev, json = JSON.stringify(Save.data);
+    try { localStorage.setItem(Save.KEY, json); } catch { /* the backup may still work */ }
+    // An older session must never replace newer progress, so compare revisions inside the transaction.
+    Save.open().then(db => { const s = db.transaction('saves', 'readwrite').objectStore('saves'), q = s.get(Save.KEY); q.onsuccess = () => { if (!q.result || (JSON.parse(q.result).rev || 0) < rev) s.put(json, Save.KEY); }; }).catch(() => { /* play on without persistence */ });
+  },
 };
 const levelFromXp = xp => { let l = 1, need = 120; while (xp >= need) { xp -= need; l++; need = 120 + (l - 1) * 60; } return { level: l, into: xp, need }; };

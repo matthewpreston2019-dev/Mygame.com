@@ -10,7 +10,7 @@ const HEROES = {
   },
   magnus: {
     name: 'Magnus', species: 'Polar Bear', title: 'The Avalanche', role: 'Tank', accent: '#5fd0ff',
-    hp: 5350, speed: 5.6, power: 1.0, cd: 14, gait: 'lumber', diff: 1,
+    hp: 5250, speed: 5.6, power: 0.99, cd: 14, gait: 'lumber', diff: 1,
     ability: 'Whiteout Slam', abilityDesc: 'Hammers the ground. Everyone nearby is hurt, thrown back and chilled to a crawl. Magnus gains a shield of ice.',
     passive: 'Thick Hide', passiveDesc: 'Takes 15% less damage while below half health.',
     bio: 'Knits his own scarves. Has never lost a staring contest, mostly because nobody stays that long.',
@@ -18,7 +18,7 @@ const HEROES = {
   },
   torva: {
     name: 'Torva', species: 'Rhinoceros', title: 'The Stampede', role: 'Bruiser', accent: '#c59bff',
-    hp: 5050, speed: 5.95, power: 1.06, cd: 11.5, gait: 'stomp', diff: 2,
+    hp: 5300, speed: 6.0, power: 1.08, cd: 11.5, gait: 'stomp', diff: 2,
     ability: 'Stampede', abilityDesc: 'Charges in a straight line, smashing crates and launching anyone in the way. Steer gently with your aim.',
     passive: 'Immovable', passiveDesc: 'Ignores knockback and slowing effects.',
     bio: 'Politely says "excuse me" before every charge. It is not her fault that nobody hears it in time.',
@@ -26,7 +26,7 @@ const HEROES = {
   },
   glib: {
     name: 'Glib', species: 'Tree Frog', title: 'The Bogleaper', role: 'Assassin', accent: '#4ee08a',
-    hp: 3200, speed: 6.7, power: 1.01, cd: 10, gait: 'hop', diff: 2,
+    hp: 3150, speed: 6.6, power: 1.0, cd: 10, gait: 'hop', diff: 2,
     ability: 'Bog Leap', abilityDesc: 'Leaps to your aim point, over walls and rivers alike, and lands in a splash of toxic slime that lingers.',
     passive: 'Amphibious', passiveDesc: 'Swims through deep water that stops everyone else.',
     bio: 'Talks constantly. Lands on people to make a point. Insists the lotus on his head is "tactical".',
@@ -42,7 +42,7 @@ const HEROES = {
   },
   thistle: {
     name: 'Thistle', species: 'Hedgehog', title: 'The Needlestorm', role: 'Skirmisher', accent: '#ff7fae',
-    hp: 3700, speed: 6.3, power: 1.0, cd: 11, gait: 'scamper', diff: 1,
+    hp: 3950, speed: 6.3, power: 1.0, cd: 11, gait: 'scamper', diff: 1,
     ability: 'Needlestorm', abilityDesc: 'Fires a full ring of quills, then bristles for three seconds, throwing a share of all damage back at attackers.',
     passive: 'Prickly', passiveDesc: 'Melee attackers take damage every time they hit her.',
     bio: 'Lovely in every way until startled. She is very easily startled.',
@@ -58,7 +58,7 @@ const HEROES = {
   },
   snagg: {
     name: 'Snagg', species: 'Crocodile', title: 'The River King', role: 'Duelist', accent: '#9bd34a',
-    hp: 4250, speed: 6.0, power: 1.0, cd: 12, gait: 'swagger', diff: 2, cost: 1200,
+    hp: 4500, speed: 6.1, power: 1.05, cd: 12, gait: 'swagger', diff: 2, cost: 1200,
     ability: 'Death Roll', abilityDesc: 'Lunges and clamps onto the first enemy hit, spinning them for heavy damage and healing for part of it.',
     passive: 'River Born', passiveDesc: 'Swims in deep water and recovers health while wading.',
     bio: 'Self-appointed king of a river that never voted. Found the crown in a picnic basket.',

@@ -15,10 +15,14 @@ const css = read('src/style.css')
   .replace('%%RAMMETTO%%', b64('vendor/rammetto-one-latin-400-normal.woff2'))
   .replace('%%FIGTREE%%', b64('vendor/figtree-latin-wght-normal.woff2'));
 
+// The single file is what gets passed around, so it carries the licences of everything inside it.
+const licences = [['three.js', 'THREE'], ['Rammetto One', 'RAMMETTO-ONE'], ['Figtree', 'FIGTREE']].map(([n, f]) => `=== ${n} ===\n\n${read(`vendor/${f}-LICENSE.txt`).trim()}`).join('\n\n\n');
+
 // Function replacers: the payloads contain `$&`-like sequences that string replacement would expand.
 const html = read('src/shell.html')
   .replace('/*%%CSS%%*/', () => css)
   .replace('/*%%THREE%%*/', () => read('vendor/three.min.js').replace(/<\/script/gi, '<\\/script'))
+  .replace('%%LICENCES%%', () => licences)
   .replace('/*%%GAME%%*/', () => `(() => {\n'use strict';\n${game}\n})();`);
 
 writeFileSync(out, html);

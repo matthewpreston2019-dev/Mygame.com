@@ -22,7 +22,7 @@ class Game {
   /** Runs a build generator in slices so the loading screen keeps animating. */
   async run(gen, a, b) { let t = performance.now(); for (const k of gen) if (performance.now() - t > 14) { this.bar(lerp(a, b, k)); await nextFrame(); t = performance.now(); } this.bar(b); }
   async boot() {
-    contourTexture(); this.tip(); this.bar(0.02); try { await Promise.all([document.fonts.load('20px "Rammetto One"'), document.fonts.load('800 16px Figtree')]); } catch { /* system fonts will do */ } await nextFrame();
+    contourTexture(); this.tip(); this.bar(0.02); await Save.sync(); try { await Promise.all([document.fonts.load('20px "Rammetto One"'), document.fonts.load('800 16px Figtree')]); } catch { /* system fonts will do */ } await nextFrame();
     const s = this.save; if (!HEROES[s.hero] || !s.unlocked.includes(s.hero)) s.hero = 'ruko'; const order = HERO_IDS.map(id => [id, 'base']), mine = [s.hero, this.menus.skinOf(s.hero)]; for (const id of HERO_IDS) for (const k of HEROES[id].skins) if (k.id !== 'base') order.push([id, k.id]); order.sort((a, b) => (b[0] === mine[0] && b[1] === mine[1]) - (a[0] === mine[0] && a[1] === mine[1])); HeroLab.start(order);
     this.applyQuality(); this.applySettings(); await this.newArena(0.05, 0.72);
     const bases = () => HERO_IDS.filter(id => HeroLab.ready(id)).length; while (bases() < HERO_IDS.length || !HeroLab.ready(...mine)) { if (HeroLab.failed) HeroLab.sculptOne(true) || heroGeometry(...mine); this.bar(0.72 + 0.2 * bases() / HERO_IDS.length); await nextFrame(); }

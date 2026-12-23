@@ -13,7 +13,7 @@ class Arena {
   menuSpot() {
     const m = this.map; let best = null;
     for (const p of m.pois.filter(q => q.kind === 'camp')) for (let i = 0; i < 24; i++) {
-      const a = i / 24 * TAU, dx = Math.sin(a), dz = Math.cos(a), h = { x: p.x + dx * 2.15 + dz * 0.95, z: p.z + dz * 2.15 - dx * 0.95 }, c = { x: h.x + dx * 7.4, z: h.z + dz * 7.4 }; let s = 0;
+      const a = i / 24 * TAU, dx = Math.sin(a), dz = Math.cos(a), h = { x: p.x + dx * 2.15 + dz * 0.95, z: p.z + dz * 2.15 - dx * 0.95 }, c = { x: h.x + dx * 7.4, z: h.z + dz * 7.4 }; let s = 9 * (dx * SUN_DIR.x + dz * SUN_DIR.z) / hyp(SUN_DIR.x, SUN_DIR.z); // sun on the face
       if (m.height(c.x, c.z) < -0.2 || m.height(h.x, h.z) < -0.05) s -= 12; for (const o of m.obstacles) { const dh = hyp(o.x - h.x, o.z - h.z) - o.r, dc = hyp(o.x - c.x, o.z - c.z) - o.r; if (dh < 0.75) s -= 25; if (dc < 1.3) s -= 9; const along = (o.x - h.x) * dx + (o.z - h.z) * dz, side = Math.abs((o.x - h.x) * dz - (o.z - h.z) * dx); if (along > 0.5 && along < 8 && side < o.r + 1.5) s -= 7; if (along < -3 && along > -22 && side < -along * 0.5 && o.h > 3) s += 0.5; if (o.kind === 'tent' && along < 0.5) s += 2.5; }
       for (const b of m.bushes) if (hyp(b.x - h.x, b.z - h.z) < b.r + 1) s -= 4; else if (hyp(b.x - c.x, b.z - c.z) < b.r + 1.4) s -= 5; if (m.biome(p.x, p.z) === BIOME.SNOW) s -= 3; if (m.shore(h.x - dx * 26, h.z - dz * 26) < 4) s -= 5;
       if (!best || s > best.s) best = { s, x: h.x, z: h.z, yaw: a, fire: p };

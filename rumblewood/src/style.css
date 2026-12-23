@@ -91,6 +91,9 @@ input[type=text] { width: 100%; height: 48px; border-radius: 12px; border: 0; pa
 
 #hud.cine > div:not(.hud-top), #hud.cine .zonebar { opacity: 0; pointer-events: none; }
 
+.cta.pause { display: grid; grid-template-columns: repeat(3, 1fr); } .cta.pause .gold { grid-column: 1 / -1; }
+@media (max-width: 480px) { .cta.pause { grid-template-columns: 1fr; } }
+
 /* ---- touch controls ---- */
 .stick, .fire, #btnReload, #stickzone { display: none; } #hud > #stickzone { inset: 0; pointer-events: auto; touch-action: none; } .knob { position: absolute; left: 50%; top: 50%; width: 46%; height: 46%; margin: -23%; border-radius: 50%; background: var(--cream); display: grid; place-items: center; color: var(--pine); font-size: 21px; pointer-events: none; }
 body.touch kbd { display: none; } body.touch #stickzone { display: block; } body.touch .stick { display: block; width: 132px; height: 132px; margin: -66px; border-radius: 50%; background: rgba(16, 38, 31, .36); box-shadow: inset 0 0 0 3px rgba(255, 246, 224, .3); left: calc(104px + var(--sl)); top: calc(100% - 112px - var(--sb)); opacity: .55; transition: opacity .16s; pointer-events: none; } body.touch .stick.on { opacity: 1; } body.touch .stick .knob { opacity: .82; }
@@ -104,5 +107,10 @@ body.touch .slot { width: 74px; height: 48px; } body.touch .slot.claw { width: 4
   #heroes .topbar .wallet { width: auto; order: 0; } #heroes .topbar h2 { display: none; } .hero-grid { left: 0; right: 0; width: auto; top: auto; bottom: calc(min(47dvh, 410px) + 10px); height: 96px; padding: 5px 16px 9px; display: flex; overflow-x: auto; scrollbar-width: none; } .hero-card { flex: 0 0 82px; } .hero-info { left: 0; right: 0; width: auto; top: auto; bottom: 0; height: min(47dvh, 410px); max-height: none; border-radius: 22px 22px 0 0; } .hero-info footer { padding-bottom: calc(18px + var(--sb)); }
   .days { grid-template-columns: repeat(4, 1fr); } .guide, .arsenal { grid-template-columns: 1fr; } .set { grid-template-columns: 112px 1fr; } #results { align-items: end; } .result-card { margin: 0; } .hud-top { left: auto; right: calc(var(--g) + var(--sr)); translate: none; top: calc(var(--g) + 50px + var(--st)); } .banner { position: fixed; left: 50%; translate: -50% 0; top: calc(150px + var(--st)); width: 88vw; max-width: none; font-size: 25px; } .zonebar { font-size: 13px; padding: 0 12px 0 9px; } body.touch .vitals { bottom: calc(238px + var(--sb)); } body.touch .offer { bottom: calc(362px + var(--sb)); } .feed { margin-top: 44px; }
 }
+/* small landscape screens: the storm timer moves under the counters, announcements sit between them and the map */
+@media (max-width: 900px) and (orientation: landscape) { .hud-top { left: auto; right: calc(var(--g) + var(--sr)); translate: none; top: calc(var(--g) + 48px + var(--st)); } .banner { position: fixed; left: calc(148px + var(--sl)); right: calc(300px + var(--sr)); translate: none; width: auto; max-width: none; top: calc(12px + var(--st)); font-size: 21px; } .zonebar { font-size: 13px; padding: 0 12px 0 9px; } .feed { margin-top: 44px; } }
+/* small desktop windows: keep health and weapons clear of the round ability buttons */
+@media (max-width: 820px) and (orientation: portrait) { body:not(.touch) .vitals { bottom: calc(126px + var(--sb)); } body:not(.touch) .offer { bottom: calc(282px + var(--sb)); } }
+@media (max-width: 720px) and (orientation: landscape) { body:not(.touch) .vitals { left: calc(var(--g) + var(--sl, 0px)); translate: none; } }
 @media (max-width: 1080px) and (orientation: landscape) { .hero-grid { width: 208px; } .hero-info { width: 316px; } .menu-play .play { padding-left: 28px; } .nameplate { left: 53%; } .bars { width: 220px; } .slot { width: 80px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; } .loading, .result-card, .dialog, .banner { transition-property: opacity, visibility; } .screen.enter .result-card, .modal.enter .dialog { transform: none; } }

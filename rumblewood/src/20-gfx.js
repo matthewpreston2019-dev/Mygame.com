@@ -73,7 +73,7 @@ function litMaterial({ sway = false, dissolve = false, rim = 0.35, flash = false
         outgoingLight += fr*${rim.toFixed(2)}*(diffuseColor.rgb*.7+.3)*vec3(.72,.88,1.);
         float sp = pow(saturate(dot(normal, normalize(uSunV+Vn))), mix(12.,110.,vGloss));
         outgoingLight += vGloss*sp*vec3(1.,.96,.86)*.95;
-        outgoingLight = zoneTint(outgoingLight, vW);
+        outgoingLight = ${flash ? 'mix(zoneTint(outgoingLight, vW), outgoingLight, .55)' : 'zoneTint(outgoingLight, vW)'};
         ${flash ? 'outgoingLight += uGlow*(.25+fr*1.6); outgoingLight = mix(outgoingLight, uFlash.rgb, uFlash.a); diffuseColor.a *= uFade;' : ''}
         #include <opaque_fragment>`);
   };
