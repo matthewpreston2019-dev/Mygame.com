@@ -3,7 +3,7 @@ name: Deploy ABYSS to GitHub Pages
 on:
   push:
     branches: [main]
-    paths: ['abyss-game/**', '.github/workflows/abyss-pages.yml']
+    paths: ['abyss-game/**', 'index.html', '.github/workflows/abyss-pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -33,9 +33,18 @@ jobs:
       - run: npm run build
         env:
           BASE_PATH: ./
+      # Keep the repository's existing home page at the site root and serve the
+      # game (an installable app) from /abyss/.
+      - name: Assemble site
+        working-directory: .
+        run: |
+          mkdir -p _site/abyss
+          if [ -f index.html ]; then cp index.html _site/index.html; fi
+          cp -r abyss-game/dist/. _site/abyss/
+          touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: abyss-game/dist
+          path: _site
 
   deploy:
     needs: build

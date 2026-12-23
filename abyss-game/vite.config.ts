@@ -10,6 +10,8 @@ export default defineConfig({
   // Relative paths let the same build run from any subfolder (e.g. GitHub Pages).
   base: process.env.BASE_PATH ?? (artifact ? './' : '/'),
   plugins: [react(), tailwindcss()],
+  // The installable app (service worker) is for the hosted site, not the single-file artifact.
+  define: { __PWA__: JSON.stringify(!artifact) },
   server: { host: true, port: 5173 },
   build: {
     target: 'es2020',

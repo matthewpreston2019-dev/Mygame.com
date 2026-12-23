@@ -17,3 +17,12 @@ if (import.meta.env.DEV) {
     ;(window as unknown as Record<string, unknown>).__abyss = { game: g.useGame, profile: p.useProfile, ui: u.useUi }
   })
 }
+
+// Installable app: offline support for the hosted site (production builds only).
+if (import.meta.env.PROD && __PWA__ && 'serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      /* offline support is optional; the game works without it */
+    })
+  })
+}

@@ -166,4 +166,14 @@ Stack: React 19, TypeScript, Vite, Tailwind CSS 4, Framer Motion, Zustand, optio
 
 ## Publishing (GitHub Pages)
 
-`.github/workflows/abyss-pages.yml` tests, builds and deploys on pushes to `main` that touch `abyss-game/`. One-time setup: **Settings → Pages → Source: GitHub Actions**.
+`.github/workflows/abyss-pages.yml` tests and builds on pushes to `main` that touch `abyss-game/`. It keeps the repository's root `index.html` at the site root and serves the game from **`/abyss/`**, i.e. `https://<owner>.github.io/<repo>/abyss/`. One-time setup: **Settings → Pages → Source: GitHub Actions**.
+
+## Install as an app
+
+The hosted site is an installable web app (PWA). It has a manifest, home-screen icons and a service worker, so it opens full-screen with its own icon and **works offline** after the first visit. Open the `/abyss/` address, then:
+
+- **iPhone / iPad (Safari):** Share → **Add to Home Screen**.
+- **Android (Chrome):** ⋮ menu → **Install app** (or *Add to Home screen*).
+- **Windows / Mac / ChromeOS (Chrome or Edge):** the install icon at the right of the address bar, or menu → *Install ABYSS*.
+
+The single-file artifact build (`npm run build:web`) doesn't register the service worker, because the artifact sandbox doesn't allow one.
