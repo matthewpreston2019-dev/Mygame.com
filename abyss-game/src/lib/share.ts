@@ -1,9 +1,9 @@
 import { dailyNumber } from '../engine/rng'
 import { depthForPoints, TIER_META } from '../engine/scoring'
+import { MODE_LABELS } from '../engine/types'
 import { zoneForDepth } from './progression'
 import type { GameSummary } from '../state/profileTypes'
 
-const MODE_LABEL = { standard: 'Dive', daily: 'Daily', endless: 'Endless' } as const
 
 export function resultEmojis(summary: GameSummary): string {
   return summary.results.map((r) => (r.answer ? TIER_META[r.answer.tier].emoji : '⬛')).join('')
@@ -11,7 +11,7 @@ export function resultEmojis(summary: GameSummary): string {
 
 export function shareTitle(summary: GameSummary): string {
   if (summary.mode === 'daily' && summary.dailyKey) return `ABYSS Daily #${dailyNumber(summary.dailyKey)}`
-  return `ABYSS ${MODE_LABEL[summary.mode]}`
+  return `ABYSS ${MODE_LABELS[summary.mode]}`
 }
 
 export function buildShareText(summary: GameSummary): string {

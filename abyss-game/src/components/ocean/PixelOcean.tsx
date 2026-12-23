@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { TIER_META } from '../../engine/scoring'
 import { play } from '../../lib/audio'
 import { oceanBus } from './oceanBus'
-import { ANGLER, bake, DIGITS, FISH, JELLY, PIP_FRAMES, PIP_PALETTE, SQUID, type SpriteSheet } from './sprites'
+import { ANGLER, bake, DIGITS, FISH, JELLY, PIP_FRAMES, PIP_PALETTE, SQUID, SUB, type SpriteSheet } from './sprites'
 
 /**
  * The game world: a vertically scrolling pixel-art ocean rendered to a
@@ -19,7 +19,7 @@ interface Props {
 
 /** Screen pixels per metre of depth, independent of the pixel scale. */
 const SCREEN_PX_PER_M = 1.6
-const FLOOR_M = 10_650
+const FLOOR_M = 7_150
 
 type RGB = [number, number, number]
 const WATER: [number, RGB][] = [
@@ -107,7 +107,13 @@ export function PixelOcean({ depth, reducedMotion }: Props) {
     const sctx = shade.getContext('2d')!
 
     // Sprite cache
-    const pip = PIP_FRAMES.map((f) => bake(f, PIP_PALETTE))
+    let pip = PIP_FRAMES.map((f) => bake(f, { ...PIP_PALETTE, ...oceanBus.skin }))
+    let skinId = oceanBus.skinId
+    const subPal = { y: '#f2c94c', w: '#bfe9ff', b: '#2a6f97', d: '#8a6d1f', p: '#9aa7b8' }
+    const sub = [bake(SUB, subPal), bake(SUB, subPal, true)]
+    // The submarine patrols ~60 m below the camera, crossing every ~40 s.
+    let subX = -40
+    let subDir = 1
     const fishSprites = FISH_COLORS.flatMap((c) => {
       const pal = { f: c, t: shadeHex(c, 0.7), k: '#10142a' }
       return [bake(FISH, pal), bake(FISH, pal, true)]
@@ -253,15 +259,15 @@ export function PixelOcean({ depth, reducedMotion }: Props) {
         const tier = oceanBus.burstTier
         if (tier) {
           const color = TIER_META[tier].color
-          const big = tier === 'legendary' ? 2 : tier === 'epic' ? 1.4 : 1
+          const big = tier === 'leviathan' ? 2 : tier === 'abyssal' ? 1.4 : 1
           const n = reduced ? 10 : Math.round(26 * big)
           for (let i = 0; i < n; i++) {
             const a = (i / n) * Math.PI * 2 + Math.random() * 0.3
             const sp = (30 + Math.random() * 50) * big
             sparks.push({ x: px, y: py, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.9 + Math.random() * 0.6, color: Math.random() < 0.3 ? '#ffffff' : color })
           }
-          flash = tier === 'legendary' ? 0.8 : tier === 'epic' ? 0.55 : 0.35
-          if (!reduced) shake = tier === 'legendary' ? 0.6 : tier === 'epic' ? 0.35 : 0
+          flash = tier === 'leviathan' ? 0.8 : tier === 'abyssal' ? 0.55 : 0.35
+          if (!reduced) shake = tier === 'leviathan' ? 0.6 : tier === 'abyssal' ? 0.35 : 0
         }
       }
 
@@ -381,6 +387,24 @@ export function PixelOcean({ depth, reducedMotion }: Props) {
           glows.push({ x: lureX, y: y + 2, r: 9, color: 'rgba(255,240,150,' })
         }
         ctx.drawImage(sprite.canvas, Math.round(c.x), Math.round(y))
+      }
+
+      // ── Background research submarine with a searchlight ──────────
+      if (!reduced) subX += subDir * dt * 7
+      if (subX > W + 30) subDir = -1
+      if (subX < -50) subDir = 1
+      {
+        const sy = Math.round(yOf(Math.max(30, cam + 55)) + Math.sin(t * 0.7) * 2)
+        const sp = sub[subDir > 0 ? 0 : 1]
+        if (sy > -10 && sy < H + 10) {
+          const nose = subDir > 0 ? subX + sp.w : subX
+          ctx.fillStyle = 'rgba(255,240,170,0.07)'
+          for (let i = 1; i < 26; i++) ctx.fillRect(Math.round(nose + subDir * i), sy + 4 - Math.floor(i / 5), 1, 1 + Math.floor((i / 5) * 2))
+          ctx.globalAlpha = cam > 900 ? 0.85 : 0.6
+          ctx.drawImage(sp.canvas, Math.round(subX), sy)
+          ctx.globalAlpha = 1
+          if (cam > 700) glows.push({ x: Math.round(nose + subDir * 2), y: sy + 4, r: 6, color: 'rgba(255,240,170,' })
+        }
       }
 
       // ── Rock walls with kelp, coral and tube worms ─────────────────
@@ -530,6 +554,10 @@ export function PixelOcean({ depth, reducedMotion }: Props) {
       if (scale >= 3 || W > 220) drawNumber(ctx, digitsPink, `${Math.round(cam)}m`, 10, Math.round(py) + 3)
 
       // ── Player ──────────────────────────────────────────────────────
+      if (oceanBus.skinId !== skinId) {
+        skinId = oceanBus.skinId
+        pip = PIP_FRAMES.map((f) => bake(f, { ...PIP_PALETTE, ...oceanBus.skin }))
+      }
       tentacleClock += dt
       const frameIdx = descending ? 2 : Math.floor(tentacleClock / 0.35) % 2
       const sprite = pip[frameIdx]

@@ -7,8 +7,10 @@ import { dailyNumber } from '../engine/rng'
 import { depthForPoints, TIER_META } from '../engine/scoring'
 import type { RoundResult } from '../engine/types'
 import { ACHIEVEMENTS } from '../lib/achievements'
-import { onlineConfigured, submitOnlineScore } from '../lib/online'
+import { ONLINE_MODES, onlineConfigured, submitOnlineScore } from '../lib/online'
 import { levelProgress, zoneForDepth } from '../lib/progression'
+import { EXPEDITIONS } from '../engine/expeditions'
+import { MODE_LABELS } from '../engine/types'
 import { useGame } from '../state/game'
 import { useProfile } from '../state/profile'
 import { useUi } from '../state/ui'
@@ -79,13 +81,24 @@ export default function ResultsScreen() {
   const answered = summary.results.length
   const finalDepth = depthForPoints(summary.score)
   const prog = levelProgress(xp)
-  const title = summary.mode === 'daily' && summary.dailyKey ? `DAILY DIVE #${dailyNumber(summary.dailyKey)}` : summary.completed ? 'DIVE COMPLETE' : 'SURFACED EARLY'
+  const modeTitle =
+    summary.mode === 'daily' && summary.dailyKey
+      ? `DAILY DIVE #${dailyNumber(summary.dailyKey)}`
+      : summary.mode === 'expedition'
+        ? (EXPEDITIONS.find((e) => e.id === summary.expeditionId)?.name ?? 'Expedition').toUpperCase()
+        : MODE_LABELS[summary.mode].toUpperCase()
+  const title = summary.completed ? `${modeTitle} · COMPLETE` : `${modeTitle} · SURFACED EARLY`
+  const ranked = summary.mode !== 'practice'
 
   // Genuine comparison data only: this player's own previous finished dives.
-  const previous = history.filter((h) => h.id !== summary.id && h.completed && h.mode !== 'endless')
+  const previous = history.filter((h) => h.id !== summary.id && h.completed && h.mode !== 'endless' && h.mode !== 'practice')
   const percentile = previous.length >= 3 ? Math.round((previous.filter((h) => h.score < summary.score).length / previous.length) * 100) : null
 
-  const again = () => start('standard')
+  // Replay the same mode; the daily can't be replayed, so offer an unlimited dive.
+  const again = () => {
+    const mode = summary.mode === 'daily' ? 'standard' : summary.mode
+    if (!start(mode, { categories: summary.categories, expeditionId: summary.expeditionId, timed: useProfile.getState().settings.practiceTimer })) start('standard')
+  }
 
   const submitOnline = async () => {
     setSubmitState('sending')
@@ -129,7 +142,7 @@ export default function ResultsScreen() {
               Deeper than <b className="text-ink">{percentile}%</b> of your past {previous.length} dives
             </span>
           )}
-          <span className="text-accent">+{outcome.xpGained} XP · LV {prog.level}</span>
+          {ranked ? <span className="text-accent">+{outcome.xpGained} XP · LV {prog.level}</span> : <span className="text-mist">Practice · not ranked</span>}
         </div>
       </motion.section>
 
@@ -159,7 +172,8 @@ export default function ResultsScreen() {
                 <div className="min-w-0 flex-1 leading-tight">
                   <div className="truncate text-lg text-mist">{summary.questionTexts[r.questionId] ?? q?.text}</div>
                   <div className="flex flex-wrap items-center gap-x-2 text-xl uppercase">
-                    <span className="truncate text-ink">{r.input ? r.answer?.canonical ?? r.input : '—'}</span>
+                    <span className="truncate text-ink">{r.answer ? r.answer.canonical : r.timedOut ? 'TIME UP' : '—'}</span>
+                    {(r.attempts?.length ?? 0) > 0 && <span className="text-base normal-case text-mist">({r.attempts!.length} wrong)</span>}
                     {r.answer ? <RarityBadge tier={r.answer.tier} size="sm" /> : <span className="text-base text-mist">e.g. {q?.answers[q.answers.length - 1]?.canonical}</span>}
                   </div>
                 </div>
@@ -192,7 +206,7 @@ export default function ResultsScreen() {
 
       <div className="action-dock mt-4 grid grid-cols-2 gap-3 sm:!mx-0 sm:!px-0">
         <Button variant="primary" size="lg" className="col-span-2" onClick={again} autoFocus>
-          ▼ Dive again
+          {summary.mode === 'daily' ? '▼ Unlimited dive' : '▼ Dive again'}
         </Button>
         <Button size="lg" onClick={() => setShare(true)}>
           Share
@@ -207,7 +221,7 @@ export default function ResultsScreen() {
           Menu
         </Button>
       </div>
-      {onlineConfigured && (
+      {onlineConfigured && ONLINE_MODES.includes(summary.mode) && (
         <div className="mt-2 flex justify-center">
           <Button variant="ghost" size="sm" disabled={submitState === 'sending' || submitState === 'done'} onClick={submitOnline}>
             {submitState === 'done' ? 'Submitted online' : submitState === 'sending' ? 'Submitting…' : 'Submit to online leaderboard'}

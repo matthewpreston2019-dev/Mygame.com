@@ -5,16 +5,15 @@ import { Button, Modal, ProgressBar, RarityBadge, ScreenShell, Segmented, StatTi
 import { CATEGORY_META } from '../engine/questionBank'
 import { dailyNumber } from '../engine/rng'
 import { depthForPoints, formatShare, TIER_META } from '../engine/scoring'
-import { CATEGORIES, type RarityTier } from '../engine/types'
+import { CATEGORIES, MODE_LABELS, TIERS } from '../engine/types'
 import { ACHIEVEMENTS, dailyStreak } from '../lib/achievements'
+import { isThemeUnlocked, THEMES, unlockLabel } from '../lib/cosmetics'
 import { levelProgress, nextTitle, titleForLevel } from '../lib/progression'
 import { useProfile } from '../state/profile'
 import { useUi } from '../state/ui'
 import { useGame } from '../state/game'
 
 type Tab = 'stats' | 'awards' | 'history'
-const TIERS: RarityTier[] = ['common', 'uncommon', 'rare', 'epic', 'legendary']
-const MODE_LABEL = { standard: 'Dive', daily: 'Daily', endless: 'Endless' } as const
 
 export default function ProfileScreen() {
   const go = useUi((s) => s.go)
@@ -27,6 +26,10 @@ export default function ProfileScreen() {
   const nt = nextTitle(prog.level)
   const accuracy = p.totalAnswered ? Math.round((p.totalCorrect / p.totalAnswered) * 100) : 0
   const tierTotal = TIERS.reduce((a, t) => a + p.tierCounts[t], 0)
+  const favourites = CATEGORIES.filter((c) => (p.categoryStats[c]?.answered ?? 0) > 0)
+    .sort((a, b) => (p.categoryStats[b]!.points ?? 0) - (p.categoryStats[a]!.points ?? 0))
+    .slice(0, 3)
+  const longestEndless = p.history.filter((h) => h.mode === 'endless').reduce((m, h) => Math.max(m, h.results.length), 0)
 
   return (
     <ScreenShell title="Diver profile" subtitle="Statistics, achievements and rewards" onBack={() => go('menu')}>
@@ -78,8 +81,12 @@ export default function ProfileScreen() {
             <StatTile label="Daily streak" value={dailyStreak(p.dailies)} />
             <StatTile label="Best dive" value={p.bests.standard} accent />
             <StatTile label="Best daily" value={p.bests.daily} />
-            <StatTile label="Deepest dive" value={`${depthForPoints(Math.max(p.bests.standard, p.bests.daily)).toLocaleString('en-US')}m`} />
+            <StatTile label="Deepest dive" value={`${p.bestDepth.toLocaleString('en-US')}m`} />
             <StatTile label="Total points" value={p.totalPoints.toLocaleString()} />
+            <StatTile label="Endless best" value={p.bests.endless} hint={longestEndless ? `Longest run: ${longestEndless} Qs` : undefined} />
+            <StatTile label="Perfect dives" value={p.perfectDives} hint="7/7 correct" />
+            <StatTile label="Total depth" value={`${depthForPoints(p.totalPoints).toLocaleString('en-US')}m`} />
+            <StatTile label="Daily dives" value={Object.keys(p.dailies).length} />
           </div>
 
           <div className="glass rounded-3xl p-5">
@@ -108,7 +115,7 @@ export default function ProfileScreen() {
                   <div key={t} style={{ width: `${(p.tierCounts[t] / tierTotal) * 100}%`, background: TIER_META[t].color }} title={`${TIER_META[t].label}: ${p.tierCounts[t]}`} />
                 ))}
             </div>
-            <div className="mt-3 grid grid-cols-5 gap-2 text-center">
+            <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6 text-center">
               {TIERS.map((t) => (
                 <div key={t}>
                   <div className="text-lg font-semibold tabular-nums" style={{ color: TIER_META[t].color }}>
@@ -120,10 +127,23 @@ export default function ProfileScreen() {
             </div>
           </div>
 
+          {favourites.length > 0 && (
+            <div className="glass rounded-3xl p-5">
+              <div className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-mist">Favourite categories (most points)</div>
+              <div className="flex flex-wrap gap-2 text-xl">
+                {favourites.map((c, i) => (
+                  <span key={c} className="px-input px-2 py-1">
+                    {i + 1}. {CATEGORY_META[c].icon} {CATEGORY_META[c].label} · {p.categoryStats[c]!.points} pts
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="glass rounded-3xl p-5">
             <div className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-mist">Categories</div>
             <div className="space-y-3">
-              {CATEGORIES.map((c) => {
+              {CATEGORIES.filter((c) => p.categoryStats[c]).map((c) => {
                 const s = p.categoryStats[c]
                 const acc = s && s.answered ? s.correct / s.answered : 0
                 return (
@@ -144,6 +164,32 @@ export default function ProfileScreen() {
 
       {tab === 'awards' && (
         <div className="mt-5 space-y-6">
+          <section>
+            <h2 className="mb-3 px-1 text-[9px] uppercase text-mist">Diver colours · cosmetic only</h2>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {THEMES.map((t) => {
+                const open = isThemeUnlocked(t, prog.level, p.achievements)
+                const on = p.theme === t.id
+                return (
+                  <button
+                    key={t.id}
+                    disabled={!open}
+                    onClick={() => p.setTheme(t.id)}
+                    aria-pressed={on}
+                    className={`px-btn flex flex-col items-center gap-1 p-2 text-center leading-tight ${on ? 'ring-2 ring-accent' : ''}`}
+                  >
+                    <span className="flex gap-0.5" aria-hidden>
+                      {[t.palette.h, t.palette.p, t.palette.d].map((c) => (
+                        <span key={c} className="h-5 w-5" style={{ background: c }} />
+                      ))}
+                    </span>
+                    <span className="text-lg">{t.name}</span>
+                    <span className="text-sm text-mist">{on ? 'Equipped' : open ? 'Tap to equip' : `🔒 ${unlockLabel(t)}`}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
           <section>
             <h2 className="mb-3 px-1 text-[9px] uppercase text-mist">
               Achievements · {Object.keys(p.achievements).length}/{ACHIEVEMENTS.length}
@@ -184,7 +230,7 @@ export default function ProfileScreen() {
               <div key={h.id} className="glass flex items-center gap-3 rounded-2xl p-3.5">
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-semibold">
-                    {h.mode === 'daily' && h.dailyKey ? `Daily #${dailyNumber(h.dailyKey)}` : MODE_LABEL[h.mode]}
+                    {h.mode === 'daily' && h.dailyKey ? `Daily #${dailyNumber(h.dailyKey)}` : MODE_LABELS[h.mode]}
                     {!h.completed && <span className="ml-2 text-xs font-normal text-mist">surfaced early</span>}
                   </div>
                   <div className="text-xs text-mist">

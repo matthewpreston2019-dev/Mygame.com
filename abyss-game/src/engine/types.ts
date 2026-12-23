@@ -1,20 +1,44 @@
 export const CATEGORIES = [
   'geography',
+  'capitals',
   'animals',
-  'sports',
+  'marine',
+  'nature',
   'science',
+  'space',
+  'anatomy',
   'history',
-  'entertainment',
+  'ancient',
+  'mythology',
+  'sports',
+  'football',
+  'basketball',
   'gaming',
+  'minecraft',
+  'entertainment',
+  'movies',
+  'tv',
+  'music',
+  'literature',
   'food',
+  'tech',
+  'inventions',
+  'architecture',
+  'vehicles',
+  'people',
+  'internet',
+  'seasonal',
   'misc',
+  'unusual',
 ] as const
 
 export type Category = (typeof CATEGORIES)[number]
 
 export type Difficulty = 'easy' | 'medium' | 'hard'
 
-export type RarityTier = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary'
+export type RarityTier = 'surface' | 'reef' | 'twilight' | 'rare' | 'abyssal' | 'leviathan'
+
+export const TIERS: RarityTier[] = ['surface', 'reef', 'twilight', 'rare', 'abyssal', 'leviathan']
 
 /**
  * Authoring format for a question. Answers are listed from MOST to LEAST
@@ -33,6 +57,10 @@ export interface QuestionDef {
   zipf?: number
   /** Filler words ignored when matching, e.g. ["sea"] so "Red Sea" matches "Red". */
   strip?: string[]
+  /** Reference work the answer list was compiled against (for checking). */
+  source?: string
+  /** Free-form tags used by themed expeditions, e.g. ["christmas"]. */
+  tags?: string[]
 }
 
 /** Compiled answer with rarity information. */
@@ -46,6 +74,8 @@ export interface Answer {
   share: number
   points: number
   tier: RarityTier
+  /** Optional authored explanation of why this answer fits. */
+  note?: string
 }
 
 export interface Question {
@@ -56,6 +86,10 @@ export interface Question {
   answers: Answer[]
   fact?: string
   strip: string[]
+  source?: string
+  tags: string[]
+  /** Normalized key → answer, for O(1) exact matching. */
+  index: Map<string, Answer>
 }
 
 export interface MatchResult {
@@ -64,7 +98,17 @@ export interface MatchResult {
   kind: 'exact' | 'fuzzy' | 'none'
 }
 
-export type GameMode = 'standard' | 'daily' | 'endless'
+/** standard = Unlimited Dive. */
+export type GameMode = 'standard' | 'daily' | 'endless' | 'category' | 'practice' | 'expedition'
+
+export const MODE_LABELS: Record<GameMode, string> = {
+  standard: 'Unlimited Dive',
+  daily: 'Daily Dive',
+  endless: 'Endless',
+  category: 'Category Dive',
+  practice: 'Practice',
+  expedition: 'Expedition',
+}
 
 export interface RoundResult {
   questionId: string
@@ -75,4 +119,6 @@ export interface RoundResult {
   timedOut: boolean
   /** Seconds taken to answer. */
   timeUsed: number
+  /** Wrong answers tried before the question ended, in order. */
+  attempts?: string[]
 }

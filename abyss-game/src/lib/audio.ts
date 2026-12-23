@@ -2,7 +2,7 @@
  * Tiny Web Audio synthesizer — all sound effects are generated in code, so the
  * game ships with no audio files and works offline.
  */
-export type Sfx = 'click' | 'tick' | 'tickUrgent' | 'submit' | 'correct' | 'rare' | 'legendary' | 'wrong' | 'timeout' | 'countdown' | 'go' | 'results' | 'unlock' | 'descend' | 'dive'
+export type Sfx = 'click' | 'tick' | 'tickUrgent' | 'submit' | 'correct' | 'rare' | 'legendary' | 'wrong' | 'timeout' | 'countdown' | 'go' | 'results' | 'unlock' | 'descend' | 'dive' | 'near'
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
@@ -27,10 +27,83 @@ function ensure(): AudioContext | null {
   }
 }
 
-export function configureAudio(opts: { enabled: boolean; volume: number }) {
+let musicOn = true
+let ambienceWanted = false
+let ambience: { src: AudioBufferSourceNode; gain: GainNode; lfo: OscillatorNode } | null = null
+let unlocked = false
+
+export function configureAudio(opts: { enabled: boolean; volume: number; music?: boolean; ambience?: boolean }) {
   enabled = opts.enabled
   volume = opts.volume
+  musicOn = opts.music ?? musicOn
+  ambienceWanted = Boolean(opts.ambience)
   if (master) master.gain.value = volume
+  syncAmbience()
+}
+
+/**
+ * Browsers only allow audio after a user gesture. Call this from the first
+ * pointer/key event; until then ambience stays silent.
+ */
+export function unlockAudio() {
+  if (unlocked) return
+  unlocked = true
+  syncAmbience()
+}
+
+/** Low, filtered brown noise with a slow swell: the sound of deep water. */
+function syncAmbience() {
+  const want = enabled && ambienceWanted && unlocked
+  if (!want) {
+    if (ambience) {
+      const a = ambience
+      ambience = null
+      try {
+        a.gain.gain.setTargetAtTime(0, a.gain.context.currentTime, 0.3)
+        setTimeout(() => {
+          a.src.stop()
+          a.lfo.stop()
+        }, 1200)
+      } catch {
+        /* already stopped */
+      }
+    }
+    return
+  }
+  if (ambience) return
+  const c = ensure()
+  if (!c || !master) return
+  const len = c.sampleRate * 4
+  const buf = c.createBuffer(1, len, c.sampleRate)
+  const data = buf.getChannelData(0)
+  let last = 0
+  for (let i = 0; i < len; i++) {
+    last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02
+    data[i] = last * 3.2
+  }
+  // Crossfade the loop seam.
+  for (let i = 0; i < 2000; i++) data[len - 1 - i] = data[len - 1 - i] * (i / 2000) + data[i] * (1 - i / 2000)
+  const src = c.createBufferSource()
+  src.buffer = buf
+  src.loop = true
+  const filter = c.createBiquadFilter()
+  filter.type = 'lowpass'
+  filter.frequency.value = 320
+  const gain = c.createGain()
+  gain.gain.value = 0
+  gain.gain.setTargetAtTime(0.16, c.currentTime, 1.5)
+  const lfo = c.createOscillator()
+  const lfoGain = c.createGain()
+  lfo.frequency.value = 0.08
+  lfoGain.gain.value = 140
+  lfo.connect(lfoGain)
+  lfoGain.connect(filter.frequency)
+  src.connect(filter)
+  filter.connect(gain)
+  gain.connect(master)
+  src.start()
+  lfo.start()
+  ambience = { src, gain, lfo }
 }
 
 function tone(freq: number, start: number, dur: number, type: OscillatorType = 'sine', gain = 0.2, glideTo?: number) {
@@ -107,6 +180,16 @@ export function play(sfx: Sfx) {
     case 'results':
       ;[261.63, 329.63, 392, 523.25].forEach((f, i) => tone(f, i * 0.12, 0.5, 'triangle', 0.13))
       tone(130.81, 0, 1.2, 'sine', 0.1)
+      if (musicOn) {
+        // A short chiptune "surfacing" theme.
+        const melody = [523.25, 587.33, 659.25, 783.99, 659.25, 783.99, 880, 1046.5]
+        melody.forEach((f, i) => tone(f, 0.7 + i * 0.16, 0.14, 'square', 0.045))
+        ;[130.81, 174.61, 196, 261.63].forEach((f, i) => tone(f, 0.7 + i * 0.32, 0.3, 'triangle', 0.09))
+      }
+      break
+    case 'near':
+      tone(520, 0, 0.08, 'triangle', 0.07)
+      tone(620, 0.09, 0.1, 'triangle', 0.06)
       break
     case 'dive':
       // Arcade button thunk + bubbles

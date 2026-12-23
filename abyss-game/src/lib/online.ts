@@ -34,6 +34,9 @@ async function ensureUser(): Promise<string> {
   return signed.user.id
 }
 
+/** Modes the optional online backend accepts (see supabase/schema.sql). */
+export const ONLINE_MODES: GameMode[] = ['standard', 'daily', 'endless']
+
 export interface OnlineScore {
   player_name: string
   mode: GameMode

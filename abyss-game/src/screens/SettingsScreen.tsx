@@ -124,6 +124,8 @@ export default function SettingsScreen() {
             <span className="w-10 text-right text-sm tabular-nums text-mist">{Math.round(settings.volume * 100)}</span>
           </div>
           <Toggle checked={settings.showTimerTicks} onChange={(v) => update({ showTimerTicks: v })} label="Countdown ticks" description="Soft ticks in the last 10 seconds" />
+          <Toggle checked={settings.ambience} onChange={(v) => update({ ambience: v })} label="Ocean ambience" description="A low, generated deep-water hum (starts after your first tap)" />
+          <Toggle checked={settings.music} onChange={(v) => update({ music: v })} label="Results music" description="A short chiptune theme when you surface" />
         </Panel>
 
         <Panel className="p-5">

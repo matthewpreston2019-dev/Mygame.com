@@ -50,6 +50,18 @@ export const PIP_FRAMES: Grid[] = [
 ]
 export const PIP_PALETTE = { p: '#ff6f91', h: '#ffc6d4', d: '#c23d68', w: '#ffffff', k: '#160c2a', c: '#ff9db6' }
 
+/* ── Research submarine (background) ───────────────────────────────── */
+export const SUB: Grid = [
+  '.........yy.........',
+  '........yyyy........',
+  '...yyyyyyyyyyyyy....',
+  '.yyyyywwyyywwyyyyy.p',
+  'yyyyyywbyyywbyyyyyyp',
+  'yyyyyyyyyyyyyyyyyyy.',
+  '.ddyyyyyyyyyyyyyydd.',
+  '...dddddddddddddd...',
+]
+
 /* ── Creatures ─────────────────────────────────────────────────────── */
 export const FISH: Grid = ['t...fff..', 'tt.fffff.', 'tttffffkf', 'tt.fffff.', 't...fff..']
 

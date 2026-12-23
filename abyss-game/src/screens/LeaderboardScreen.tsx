@@ -4,7 +4,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, ScreenShell, Segmented } from '../components/ui'
 import { dateKey } from '../engine/rng'
 import type { GameMode } from '../engine/types'
-import { fetchOnlineScores, onlineConfigured, type OnlineScore } from '../lib/online'
+import { EXPEDITIONS } from '../engine/expeditions'
+import { CATEGORY_META } from '../engine/questionBank'
+import { depthForPoints } from '../engine/scoring'
+import { MODE_LABELS, type Category } from '../engine/types'
+import { fetchOnlineScores, ONLINE_MODES, onlineConfigured, type OnlineScore } from '../lib/online'
 import { useProfile } from '../state/profile'
 import { useUi } from '../state/ui'
 
@@ -21,6 +25,8 @@ interface Row {
 export default function LeaderboardScreen() {
   const go = useUi((s) => s.go)
   const local = useProfile((s) => s.leaderboard)
+  const bests = useProfile((s) => s.bests)
+  const [board, setBoard] = useState<string>('')
   const myName = useProfile((s) => s.name)
   const [source, setSource] = useState<Source>('local')
   const [mode, setMode] = useState<GameMode>('standard')
@@ -29,8 +35,19 @@ export default function LeaderboardScreen() {
   const [error, setError] = useState<string | null>(null)
   const today = dateKey()
 
+  const onlineMode = ONLINE_MODES.includes(mode)
+  const boards = Array.from(new Set(local.filter((e) => e.mode === mode && e.board).map((e) => e.board!)))
+  const activeBoard = boards.includes(board) ? board : (boards[0] ?? '')
+  const boardLabel = (b: string) =>
+    mode === 'expedition'
+      ? (EXPEDITIONS.find((e) => e.id === b)?.name ?? b)
+      : b
+          .split(',')
+          .map((c) => CATEGORY_META[c as Category]?.label ?? c)
+          .join(' + ')
+
   const loadOnline = useCallback(async () => {
-    if (!onlineConfigured) return
+    if (!onlineConfigured || !ONLINE_MODES.includes(mode)) return
     setLoading(true)
     setError(null)
     try {
@@ -50,13 +67,13 @@ export default function LeaderboardScreen() {
   const rows: Row[] =
     source === 'local'
       ? local
-          .filter((e) => e.mode === mode && (mode !== 'daily' || e.dailyKey === today))
+          .filter((e) => e.mode === mode && (mode !== 'daily' || e.dailyKey === today) && ((mode !== 'category' && mode !== 'expedition') || e.board === activeBoard))
           .slice(0, 25)
           .map((e) => ({
             key: e.id,
             name: e.name,
             score: e.score,
-            detail: `${e.correct}/${e.total} correct · ${new Date(e.at).toLocaleDateString()}`,
+            detail: `${e.correct}/${e.total} correct · ${depthForPoints(e.score).toLocaleString('en-US')}m · ${new Date(e.at).toLocaleDateString()}`,
             mine: e.name === myName,
           }))
       : (online ?? []).map((e, i) => ({
@@ -68,7 +85,20 @@ export default function LeaderboardScreen() {
         }))
 
   return (
-    <ScreenShell title="Leaderboard" subtitle={source === 'local' ? 'Scores achieved on this device' : 'Global scores'} onBack={() => go('menu')}>
+    <ScreenShell
+      title="Leaderboard"
+      subtitle={source === 'local' ? 'LOCAL · scores played on this device only, not a global ranking' : 'GLOBAL · real submitted scores'}
+      onBack={() => go('menu')}
+    >
+      <div className="px-box mb-4 grid grid-cols-3 gap-2 p-3 text-center sm:grid-cols-5" data-testid="personal-bests">
+        <div className="col-span-3 text-left font-display text-[8px] text-mist sm:col-span-5">PERSONAL BESTS</div>
+        {(['standard', 'daily', 'endless', 'category', 'expedition'] as const).map((m) => (
+          <div key={m} className="px-input px-1 py-1.5 leading-tight">
+            <div className="truncate text-base uppercase text-mist">{MODE_LABELS[m]}</div>
+            <div className="font-display text-xs text-[#ffd23e]">{bests[m] ?? 0}</div>
+          </div>
+        ))}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Segmented
           value={source}
@@ -82,13 +112,30 @@ export default function LeaderboardScreen() {
           value={mode}
           onChange={setMode}
           options={[
-            { value: 'standard', label: 'Dive' },
             { value: 'daily', label: 'Today' },
+            { value: 'standard', label: 'Unlimited' },
+            { value: 'endless', label: 'Endless' },
+            { value: 'category', label: 'Category' },
+            { value: 'expedition', label: 'Expedition' },
           ]}
         />
       </div>
+      {source === 'local' && (mode === 'category' || mode === 'expedition') && boards.length > 0 && (
+        <label className="mt-3 flex items-center gap-2 text-lg text-mist">
+          Board
+          <select value={activeBoard} onChange={(e) => setBoard(e.target.value)} className="px-input min-w-0 flex-1 bg-[#030814] px-2 py-1 text-ink">
+            {boards.map((b) => (
+              <option key={b} value={b}>
+                {boardLabel(b)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
-      {source === 'online' && !onlineConfigured ? (
+      {source === 'online' && onlineConfigured && !onlineMode ? (
+        <div className="glass mt-6 p-6 text-center text-lg text-mist">{MODE_LABELS[mode]} boards are stored on this device only. Switch to “This device”.</div>
+      ) : source === 'online' && !onlineConfigured ? (
         <div className="glass mt-6 rounded-3xl p-6 text-center">
           <CloudOff className="mx-auto text-mist" size={32} />
           <h2 className="mt-3 text-lg font-semibold">Online leaderboard not connected</h2>

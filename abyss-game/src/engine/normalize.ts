@@ -17,7 +17,34 @@ const WORD_SUBSTITUTIONS: Record<string, string> = {
   aluminium: 'aluminum',
   caesium: 'cesium',
   sulphur: 'sulfur',
+  jewellery: 'jewelry',
+  moustache: 'mustache',
+  doughnut: 'donut',
+  doughnuts: 'donuts',
+  yoghurt: 'yogurt',
+  aeroplane: 'airplane',
+  pyjamas: 'pajamas',
+  programme: 'program',
+  tyre: 'tire',
+  tyres: 'tires',
+  cheque: 'check',
+  mum: 'mom',
+  mould: 'mold',
+  plough: 'plow',
+  storey: 'story',
+  aubergine: 'eggplant',
+  courgette: 'zucchini',
   and: '&',
+}
+
+/** British → American endings, applied to both sides so either spelling matches. */
+function americanise(w: string): string {
+  if (w.length >= 5 && w.endsWith('our') && w !== 'detour') return w.slice(0, -3) + 'or' // colour, harbour, armour
+  if (w.length >= 5 && /[^aeiou]tre$/.test(w)) return w.slice(0, -2) + 'er' // centre, theatre, metre, litre
+  if (w.length >= 6 && /(ise|ised|ising|isation)$/.test(w)) return w.replace(/is(e|ed|ing|ation)$/, 'iz$1') // organise
+  if (w.length >= 6 && w.endsWith('ogue')) return w.slice(0, -2) // catalogue, dialogue
+  if (w.length >= 6 && w.endsWith('ence') && /(def|off|lic|pret)ence$/.test(w)) return w.slice(0, -2) + 'se' // defence, licence
+  return w
 }
 
 const ROMAN = /^(x{0,3})(ix|iv|v?i{0,3})$/
@@ -59,7 +86,7 @@ export function normalize(raw: string, strip: readonly string[] = []): string {
 
   const words = s
     .split(' ')
-    .map((w) => WORD_SUBSTITUTIONS[w] ?? w)
+    .map((w) => WORD_SUBSTITUTIONS[w] ?? americanise(w))
     // Roman numerals after the first word: "Henry VIII" == "Henry 8"
     .map((w, i) => (i > 0 && w && ROMAN.test(w) ? romanToNumber(w) : w))
     .filter((w) => !strip.includes(w))

@@ -6,6 +6,8 @@ import { QuestionView } from '../components/game/QuestionView'
 import { RevealPanel } from '../components/game/RevealPanel'
 import { oceanBus } from '../components/ocean/oceanBus'
 import { Button, Modal } from '../components/ui'
+import { EXPEDITIONS } from '../engine/expeditions'
+import { MODE_LABELS } from '../engine/types'
 import { useGame } from '../state/game'
 import { useUi } from '../state/ui'
 import ResultsScreen from './ResultsScreen'
@@ -33,9 +35,9 @@ export default function GameScreen() {
   useEffect(() => {
     const last = useGame.getState().results[resultCount - 1]
     const tier = last?.answer?.tier
-    if (!tier || tier === 'common' || tier === 'uncommon') return
+    if (!tier || tier === 'surface' || tier === 'reef') return
     oceanBus.burst(tier)
-    if (tier !== 'epic' && tier !== 'legendary') return
+    if (tier !== 'abyssal' && tier !== 'leviathan') return
     setShake(true)
     const t = setTimeout(() => setShake(false), 500)
     return () => clearTimeout(t)
@@ -48,7 +50,8 @@ export default function GameScreen() {
 
   const q = g.questions[g.index]
   const score = g.results.reduce((a, r) => a + r.points, 0)
-  const canPause = g.mode !== 'daily'
+  const canPause = g.mode !== 'daily' && g.timed
+  const label = g.mode === 'expedition' ? (EXPEDITIONS.find((e) => e.id === g.expeditionId)?.name ?? 'Expedition') : MODE_LABELS[g.mode]
   const lastResult = g.results[g.results.length - 1]
   const isLast = g.mode === 'endless' ? g.lives <= 0 : g.index + 1 >= g.questions.length
   const total = g.mode === 'endless' ? g.index + 1 : g.questions.length
@@ -64,7 +67,16 @@ export default function GameScreen() {
 
   return (
     <div className={`flex min-h-dvh w-full flex-col px-3 pt-3 sm:px-6 sm:pt-5 ${shake ? 'screen-shake' : ''}`}>
-      <Hud questions={g.questions} results={g.results} index={g.index} score={score} onExit={openExit} onPause={canPause && g.phase === 'question' ? g.pause : undefined} />
+      <Hud
+        questions={g.questions}
+        results={g.results}
+        index={g.index}
+        score={score}
+        onExit={openExit}
+        onPause={canPause && g.phase === 'question' ? g.pause : undefined}
+        lives={g.mode === 'endless' ? g.lives : undefined}
+        label={label}
+      />
 
       {/* The diver swims in this gap; the canvas reads its position. */}
       <div id="player-anchor" className="min-h-[88px] flex-1 sm:min-h-[120px]" />
@@ -104,7 +116,9 @@ export default function GameScreen() {
         <p className="text-xl text-mist">
           {g.mode === 'daily'
             ? 'Leaving now locks in today’s daily dive with your current score. You can’t retry until tomorrow.'
-            : 'This dive will be lost. Only finished dives count toward your stats.'}
+            : g.mode === 'endless'
+              ? 'Surfacing ends this endless run. Only finished runs count toward your stats.'
+              : 'This dive will be lost. Only finished dives count toward your stats.'}
         </p>
         <div className="mt-6 flex gap-3">
           <Button className="flex-1" onClick={closeExit} autoFocus>

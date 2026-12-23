@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { BarChart3, CircleHelp, Settings, Trophy } from 'lucide-react'
+import { BarChart3, CircleHelp, Layers, Settings, Trophy } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { HowToPlay } from '../components/HowToPlay'
 import { Logo } from '../components/Logo'
@@ -19,7 +19,6 @@ export default function MainMenu() {
   const start = useGame((s) => s.start)
   const name = useProfile((s) => s.name)
   const xp = useProfile((s) => s.xp)
-  const bests = useProfile((s) => s.bests)
   const onboarded = useProfile((s) => s.onboarded)
   const setOnboarded = useProfile((s) => s.setOnboarded)
   const dailies = useProfile((s) => s.dailies)
@@ -35,14 +34,14 @@ export default function MainMenu() {
   const { level } = levelProgress(xp)
   const today = dateKey()
   const dailyDone = dailies[today]
-  const best = Math.max(bests.standard, bests.daily)
+  const bestDepth = useProfile((s) => s.bestDepth)
 
   const dive = () => {
     play('dive')
     if (start('standard')) go('game')
   }
 
-  const small = 'px-btn flex h-16 flex-col items-center justify-center gap-1 text-lg uppercase'
+  const small = 'px-btn flex h-16 flex-col items-center justify-center gap-1 text-base uppercase sm:text-lg'
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-6 pt-4">
@@ -52,7 +51,7 @@ export default function MainMenu() {
           <span className="max-w-[9rem] truncate uppercase">{name}</span>
         </button>
         <span className="px-box px-2 py-1 uppercase text-mist">
-          Best <span className="text-accent">{depthForPoints(best).toLocaleString('en-US')}m</span>
+          Best <span className="text-accent">{bestDepth.toLocaleString('en-US')}m</span>
         </span>
       </div>
 
@@ -65,7 +64,7 @@ export default function MainMenu() {
 
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }} className="flex flex-col gap-4">
         <p className="text-center text-xl leading-tight text-ink px-shadow">
-          7 questions. One answer each. <span className="text-[#ff8fab]">The rarer your answer, the deeper you dive.</span>
+          7 questions. Guess until you’re right. <span className="text-[#ff8fab]">The rarer your answer, the deeper you dive.</span>
         </p>
         <button onClick={dive} className="px-btn px-btn-dive font-display h-16 text-lg sm:text-xl" aria-label="Dive — start a new game">
           ▼ DIVE ▼
@@ -84,7 +83,11 @@ export default function MainMenu() {
           </span>
           {!dailyDone && <span className="blink h-3 w-3 bg-[#ffd23e]" />}
         </button>
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-5 gap-2 sm:gap-3">
+          <button className={small} onClick={() => go('modes')}>
+            <Layers size={18} className="text-accent" />
+            Modes
+          </button>
           <button className={small} onClick={() => go('leaderboard')}>
             <Trophy size={18} className="text-accent" />
             Ranks
@@ -102,7 +105,7 @@ export default function MainMenu() {
             Help
           </button>
         </div>
-        <div className="text-center text-base uppercase text-mist/80">{QUESTIONS.length} questions in the deep · works offline</div>
+        <div className="text-center text-base uppercase text-mist/80">{QUESTIONS.length} questions · free & unlimited · works offline</div>
       </motion.div>
 
       <HowToPlay

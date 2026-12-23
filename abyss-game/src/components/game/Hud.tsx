@@ -69,9 +69,11 @@ interface HudProps {
   score: number
   onExit: () => void
   onPause?: () => void
+  lives?: number
+  label?: string
 }
 
-export function Hud({ questions, results, index, score, onExit, onPause }: HudProps) {
+export function Hud({ questions, results, index, score, onExit, onPause, lives, label }: HudProps) {
   const sound = useProfile((s) => s.settings.sound)
   const updateSettings = useProfile((s) => s.updateSettings)
   const iconBtn = 'px-btn flex h-9 w-9 shrink-0 items-center justify-center text-mist hover:text-ink sm:h-10 sm:w-10'
@@ -85,7 +87,24 @@ export function Hud({ questions, results, index, score, onExit, onPause }: HudPr
         <LiveDepth className="font-display block text-sm leading-tight text-accent px-shadow sm:text-lg" zoneClassName="block truncate text-sm uppercase leading-none text-mist" />
       </div>
       <div className="order-last w-full sm:order-none sm:w-auto sm:flex-1">
-        <QuestionPips questions={questions} results={results} index={index} />
+        {lives !== undefined ? (
+          <div className="flex items-center justify-center gap-3 text-lg uppercase text-mist" data-testid="lives">
+            <span>{label}</span>
+            <span aria-label={`${lives} lives left`} className="font-display text-sm tracking-widest">
+              {Array.from({ length: 3 }, (_, i) => (
+                <span key={i} className={i < lives ? 'text-[#ff4f79]' : 'text-[#24406b]'}>
+                  ♥
+                </span>
+              ))}
+            </span>
+            <span>Q{index + 1}</span>
+          </div>
+        ) : (
+          <>
+            <QuestionPips questions={questions} results={results} index={index} />
+            {label && <div className="mt-0.5 truncate text-center text-sm uppercase leading-none text-mist">{label}</div>}
+          </>
+        )}
       </div>
       <div className="ml-auto text-right sm:ml-0">
         <div className="font-display text-[7px] text-mist sm:text-[8px]">SCORE</div>

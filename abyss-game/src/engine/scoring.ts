@@ -5,46 +5,53 @@ import type { RarityTier } from './types'
  *
  * 1. Popularity. Answers for each question are authored in order from most to
  *    least commonly given. Each answer's estimated share of players follows a
- *    Zipf distribution over that rank:
+ *    Zipf distribution over that rank (see rarity.ts, which can also blend in
+ *    real answer counts once they exist):
  *
  *        weight(rank) = 1 / rank^zipf          share = weight / Σ weights
  *
- * 2. Points. Points grow with the logarithm of how rare the answer is, so
- *    halving an answer's popularity always adds the same number of points:
+ * 2. Tier. The estimated share places the answer in one of six tiers. The top
+ *    tier also requires the answer to sit in the rarest 30% of its list, so a
+ *    long list doesn't hand out Leviathans for merely mid-table answers.
  *
- *        rarity = clamp( log(1/share) / log(1/legendaryShare), 0, 1 )
- *        points = round( minPoints + (maxPoints − minPoints) × rarity )
+ * 3. Points are fixed per tier, and every point is worth 10 m of depth, so a
+ *    perfect seven-question dive reaches 7,000 m.
  *
- *    An answer given by `legendaryShare` (0.5%) of players or fewer scores the
- *    full `maxPoints`. The most obvious answer still earns at least `minPoints`.
- *
- * 3. Incorrect or empty answers always score 0.
- *
- * 4. Depth. Every point is worth `depthPerPoint` metres of descent, so a
- *    common answer (10 pts) sinks you 150 m and a legendary one (100 pts)
- *    plunges 1,500 m. A wrong answer leaves you where you are. A perfect
- *    seven-question dive reaches 10,500 m — the bottom of the hadal trench.
- *
- * Every constant below is configurable in one place.
+ * 4. Incorrect answers, or no answer before the timer runs out, score 0.
  */
+export interface TierDef {
+  tier: RarityTier
+  label: string
+  points: number
+  /** Inclusive lower bound of estimated share for this tier. */
+  minShare: number
+  color: string
+  emoji: string
+  blurb: string
+}
+
+export const TIER_DEFS: TierDef[] = [
+  { tier: 'surface', label: 'Surface', points: 10, minShare: 0.15, color: '#9fb4c8', emoji: '⬜', blurb: 'The first answer most divers think of.' },
+  { tier: 'reef', label: 'Reef', points: 15, minShare: 0.08, color: '#5cf27a', emoji: '🟩', blurb: 'A popular answer, just off the obvious.' },
+  { tier: 'twilight', label: 'Twilight', points: 30, minShare: 0.04, color: '#3ee8e0', emoji: '🟦', blurb: 'A solid answer fewer divers reach for.' },
+  { tier: 'rare', label: 'Rare', points: 60, minShare: 0.02, color: '#6f9bff', emoji: '🟪', blurb: 'An answer only a handful of divers find.' },
+  { tier: 'abyssal', label: 'Abyssal', points: 85, minShare: 0.008, color: '#d27bff', emoji: '🟧', blurb: 'A deep cut that takes real knowledge.' },
+  { tier: 'leviathan', label: 'Leviathan', points: 100, minShare: 0, color: '#ffd23e', emoji: '🟨', blurb: 'Among the rarest correct answers in the list.' },
+]
+
 export const SCORING = {
-  minPoints: 10,
-  maxPoints: 100,
-  legendaryShare: 0.005,
   defaultZipf: 1.15,
-  /** Tier thresholds by estimated share (inclusive lower bound). */
-  tiers: [
-    { tier: 'common', minShare: 0.15 },
-    { tier: 'uncommon', minShare: 0.06 },
-    { tier: 'rare', minShare: 0.025 },
-    { tier: 'epic', minShare: 0.01 },
-    { tier: 'legendary', minShare: 0 },
-  ] as { tier: RarityTier; minShare: number }[],
-  depthPerPoint: 15,
+  /** Leviathan also needs rank ≥ this fraction of the list length. */
+  leviathanRankFraction: 0.7,
+  depthPerPoint: 10,
   questionsPerRun: 7,
   secondsPerQuestion: 25,
   endlessLives: 3,
+  minPoints: 10,
+  maxPoints: 100,
 }
+
+export const TIER_META = Object.fromEntries(TIER_DEFS.map((d, i) => [d.tier, { ...d, order: i }])) as Record<RarityTier, TierDef & { order: number }>
 
 export function zipfShares(count: number, zipf = SCORING.defaultZipf): number[] {
   const weights = Array.from({ length: count }, (_, i) => 1 / Math.pow(i + 1, zipf))
@@ -52,25 +59,30 @@ export function zipfShares(count: number, zipf = SCORING.defaultZipf): number[] 
   return weights.map((w) => w / total)
 }
 
-export function pointsForShare(share: number): number {
-  const { minPoints, maxPoints, legendaryShare } = SCORING
-  if (share <= 0) return maxPoints
-  const rarity = Math.log(1 / share) / Math.log(1 / legendaryShare)
-  const clamped = Math.min(1, Math.max(0, rarity))
-  return Math.round(minPoints + (maxPoints - minPoints) * clamped)
-}
-
 export function tierForShare(share: number): RarityTier {
-  for (const t of SCORING.tiers) if (share >= t.minShare) return t.tier
-  return 'legendary'
+  for (const t of TIER_DEFS) if (share >= t.minShare) return t.tier
+  return 'leviathan'
 }
 
-export const TIER_META: Record<RarityTier, { label: string; color: string; emoji: string; order: number }> = {
-  common: { label: 'Common', color: '#9fb4c8', emoji: '🟦', order: 0 },
-  uncommon: { label: 'Uncommon', color: '#5cf27a', emoji: '🟩', order: 1 },
-  rare: { label: 'Rare', color: '#3ee8e0', emoji: '🟪', order: 2 },
-  epic: { label: 'Epic', color: '#d27bff', emoji: '🟧', order: 3 },
-  legendary: { label: 'Legendary', color: '#ffd23e', emoji: '🟨', order: 4 },
+/** Tier for an answer, using its share and its position in the list. */
+export function tierForAnswer(share: number, rank: number, count: number): RarityTier {
+  const tier = tierForShare(share)
+  if (tier === 'leviathan' && rank < Math.ceil(count * SCORING.leviathanRankFraction)) return 'abyssal'
+  return tier
+}
+
+export function pointsForTier(tier: RarityTier): number {
+  return TIER_META[tier].points
+}
+
+/** Points for an estimated share (used for illustrative examples). */
+export function pointsForShare(share: number): number {
+  return pointsForTier(tierForShare(share))
+}
+
+/** Metres of descent earned by a number of points. */
+export function depthForPoints(points: number): number {
+  return points * SCORING.depthPerPoint
 }
 
 export function formatShare(share: number): string {
@@ -81,7 +93,11 @@ export function formatShare(share: number): string {
   return '<0.1%'
 }
 
-/** Metres of descent earned by a number of points. */
-export function depthForPoints(points: number): number {
-  return points * SCORING.depthPerPoint
+/** Plain-language reason an answer received its tier. */
+export function explainTier(a: { rank: number; share: number; tier: RarityTier }, count: number): string {
+  const meta = TIER_META[a.tier]
+  const next = TIER_DEFS[meta.order - 1]
+  const band = next ? `${formatShare(meta.minShare)}–${formatShare(next.minShare)}` : `≥${formatShare(meta.minShare)}`
+  const range = a.tier === 'leviathan' ? `under ${formatShare(TIER_META.abyssal.minShare)} and in the rarest 30% of the list` : `an estimated ${band} of divers`
+  return `Ranked #${a.rank} of ${count} in ABYSS’s curated popularity list, so roughly ${formatShare(a.share)} of divers would say it. ${meta.label} answers are ${range}.`
 }
