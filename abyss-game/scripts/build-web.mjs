@@ -22,6 +22,7 @@ const favicon = 'data:image/svg+xml;base64,' + Buffer.from(readFileSync('public/
 
 const page = `<meta charset="utf-8">
 <title>ABYSS Deep Trivia</title>
+<meta name="claude:search" content="ABYSS is a pixel-art underwater trivia game. Name a correct answer to questions with many valid answers; keep guessing until the timer runs out, and rarer answers dive Pip the octopus deeper. Daily, unlimited, endless, category, practice and themed expedition modes. A rarity trivia arcade game in the style of popularity-guessing quiz games.">
 <meta name="description" content="A deep-ocean trivia game: answer correctly, but answer rare.">
 <meta name="theme-color" content="#020617">
 <link rel="icon" href="${favicon}">
