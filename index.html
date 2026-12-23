@@ -8016,10 +8016,10 @@ class Arena {
   /** Open ground with the great tree in the distance: hero in front, camera facing the tree, festive set dressing around them. */
   menuSpot() {
     const m = this.map; let best = null;
-    for (let i = 0; i < 48; i++) for (const R of [13, 15, 17, 19.5]) {
+    for (let i = 0; i < 72; i++) for (const R of [11.5, 13, 14, 15, 16, 17, 18.2, 19.5, 21]) {
       const a = i / 48 * TAU, off = -0.26, dx = Math.sin(a), dz = Math.cos(a), h = { x: dx * R, z: dz * R }, y = a + off, fx = Math.sin(y), fz = Math.cos(y), c = { x: h.x + fx * 7.7, z: h.z + fz * 7.7 }; let s = 6 * (fx * SUN_DIR.x + fz * SUN_DIR.z) / hyp(SUN_DIR.x, SUN_DIR.z) - Math.abs(R - 16) * 0.3;
       if (m.shore(h.x, h.z) < 9 || m.height(h.x, h.z) < -0.05 || m.height(h.x - fx * 5, h.z - fz * 5) < -0.1) s -= 25; if (m.height(c.x, c.z) < -0.2) s -= 8;
-      for (const o of m.obstacles) { const rx = o.x - h.x, rz = o.z - h.z, along = rx * fx + rz * fz, side = Math.abs(rx * fz - rz * fx) - (o.h > 2 ? 1.9 : 0); if (along > -3.4 && along < 8.6 && side < o.r + (along > 0 ? lerp(2.6, 1.2, along / 8.6) : 3.6)) s -= 11; else if (along <= -3.4 && along > -R && side < o.r + 1.6 && o.h > 2.4) s -= 2; }
+      for (const o of m.obstacles) { const rx = o.x - h.x, rz = o.z - h.z, along = rx * fx + rz * fz, side = Math.abs(rx * fz - rz * fx) - (o.h > 2 ? 1.9 : 0); if (along > -0.7 && along < 8.8 && side - o.r < Math.max(0.8, (7.9 - along) * 0.45)) s -= 60; /* would stand in the picture */ if (along > -3.4 && along < 8.6 && side < o.r + (along > 0 ? lerp(2.6, 1.2, along / 8.6) : 3.6)) s -= 11; else if (along <= -3.4 && along > -R && side < o.r + 1.6 && o.h > 2.4) s -= 2; }
       for (const b of m.bushes) { const rx = b.x - h.x, rz = b.z - h.z, along = rx * fx + rz * fz, side = Math.abs(rx * fz - rz * fx); if (along > -2.5 && along < 9 && side < b.r + 1.8) s -= 6; } for (const q of m.crates) if (hyp(q.x - h.x, q.z - h.z) < 2.4) s -= 5;
       if (!best || s > best.s) best = { s, x: h.x, z: h.z, yaw: y };
     }
