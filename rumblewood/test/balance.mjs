@@ -15,7 +15,7 @@ if (isMainThread) {
 } else for (let i = 0; i < N; i++) {
   const w = new G.World({ seed: base * 1000 + i * 37, allBots: true, difficulty: diff }); w.live = true; let h = 0;
   w.on((t, d) => { if (t === 'kill') { const k = d.t.deathCause; C[k] = (C[k] || 0) + 1; if (w.alive === 10) h = w.time; } if (t === 'hit' && d.src) { const k = d.o.weapon || d.o.kind; W[k] = (W[k] || 0) + d.dmg; } });
-  const t0 = performance.now(), dt = 1 / 50; while (!w.over && w.time < 420) { w.step(dt); for (const f of w.fighters) if (f.alive && !(Number.isFinite(f.x) && Number.isFinite(f.hp))) { err++; f.hp = 0; f.alive = false; } }
+  const t0 = performance.now(), dt = 1 / 120; while (!w.over && w.time < 420) { w.step(dt); for (const f of w.fighters) if (f.alive && !(Number.isFinite(f.x) && Number.isFinite(f.hp))) { err++; f.hp = 0; f.alive = false; } }
   cpu += (performance.now() - t0) / (w.time / dt); tot += w.time; half += h; if (!w.over) stuck++;
   for (const f of w.fighters) { const a = H[f.heroId]; a.n++; a.rank += f.rank || 1; a.kills += f.stats.kills; a.dmg += f.stats.damage; if (w.winner === f) a.win++; const p = P[f.brain.pid]; p.n++; p.rank += f.rank || 1; if (w.winner === f) p.win++; if (!w.map.walkable(f.x, f.z, true) && f.alive && !f.airborne) samples.push([f.heroId, f.x | 0, f.z | 0]); }
 }

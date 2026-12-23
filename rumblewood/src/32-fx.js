@@ -55,6 +55,8 @@ function fxMaterial(map) {
         vC = aC; vC.a *= st ? 1. : smoothstep(1., .4, t);
         vU = (vec2(mod(tile,8.), floor(tile*.125)) + vec2(q.x+.5, .5-q.y))*vec2(.125,.25);
         gl_Position = projectionMatrix*mv;
+        // Big billboards are depth-tested as if they stood nearer, so the ground does not slice them along a straight line.
+        if (mode < .5 && sz > .9) { vec4 n = projectionMatrix*vec4(mv.xy, min(mv.z + sz*.7, -1.), 1.); gl_Position.z = n.z/n.w*gl_Position.w; }
       }`,
     fragmentShader: /* glsl */`
       uniform sampler2D map; uniform vec3 uDay; varying vec2 vU; varying vec4 vC; varying float vAdd;

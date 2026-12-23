@@ -1,4 +1,4 @@
-# Rumblewood: last beast standing
+# Rumblewood: Christmas Edition
 
 A top-down animal battle royale for one player against 19 AI rivals. The finished game is the single file `../index.html`: open it in a browser, nothing to install. It needs WebGL 2 (any current Chrome, Edge, Firefox or Safari).
 
@@ -13,6 +13,17 @@ A top-down animal battle royale for one player against 19 AI rivals. The finishe
 | Swap for a weapon on the ground | E | tap the prompt |
 | Choose weapon | 1, 2, 3 or wheel | tap a slot |
 | Reload, map, mute, pause | R, M, N, Esc | buttons, tap the minimap |
+| Performance monitor | F3 | Settings, Graphics |
+
+## Graphics settings
+
+Settings, Graphics: resolution (up to 1920 x 1080), render scale, FPS limit (30, 60, 120, unlimited), V-Sync, full screen, quality (Auto, Low, Medium, High, Ultra), shadows, particles, anti-aliasing, FPS counter and performance monitor. Everything is remembered between visits. Auto picks a preset from the name of the graphics card and lowers the render scale if frames run late. On a laptop with two graphics cards, set the browser to High performance under Windows Settings, Display, Graphics.
+
+The performance monitor (F3) shows frame time, processor time split into logic, effects, drawing and interface, graphics card time where the browser reports it, memory, and the likely cause of each dropped frame.
+
+## Music
+
+Three original pieces and two endings, written out as notes in `src/36-score.js` and played by a synthesised orchestra. No recordings and no existing songs are used.
 
 ## Source
 
@@ -23,5 +34,8 @@ A top-down animal battle royale for one player against 19 AI rivals. The finishe
     node test/e2e.mjs match   # one suite
     node test/balance.mjs 80  # bot-only matches: win rate per animal
     node test/map.mjs         # island generator checks
+    node test/audio.mjs       # every sound effect
+    node test/music.mjs out   # renders the soundtrack, measures it, writes WAV files to out/
+    node test/perf.mjs ultra  # processor cost per frame in a running match
 
 Third-party parts, embedded in the build: three.js (MIT) and the fonts Rammetto One and Figtree (SIL Open Font License 1.1). Their licence texts are in `vendor/` and at the end of `index.html`.

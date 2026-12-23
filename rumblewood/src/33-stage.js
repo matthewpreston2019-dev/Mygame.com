@@ -111,6 +111,8 @@ class Stage {
     const z = this.s.scale / 100 * this.autoK, lim = Math.min(1, 6000 / (Math.max(this.outW, this.outH) * z)); this.rw = Math.max(2, Math.round(this.outW * z * lim)); this.rh = Math.max(2, Math.round(this.outH * z * lim));
     this.post.size(this.rw, this.rh, { samples: this.s.aa ? this.o.msaa : 0, bloom: this.o.bloom, ao: this.o.ao }); this.post.out.uniforms.uSharp.value = this.rw < this.outW ? 0.32 : 0.14;
   }
+  /** Compiles every material in the scene, hidden objects included, so nothing has to be built in the middle of a fight. */
+  async warm(scene, cam) { const r = this.r; if (!r.compileAsync || this.lost) return; try { r.setRenderTarget(this.post.main); const job = r.extensions.has('KHR_parallel_shader_compile') ? r.compileAsync(scene, cam) : r.compile(scene, cam); r.setRenderTarget(null); await Promise.race([job, wait(6000)]); } catch { r.setRenderTarget(null); } }
   render(scene, cam) {
     if (this.lost) return; const I = this.r.info; I.reset(); this.timer.poll(); this.timer.begin(); this.post.render(scene, cam); this.timer.end(); const i = this.info; i.calls = I.render.calls; i.tris = I.render.triangles; i.textures = I.memory.textures; i.geometries = I.memory.geometries; i.programs = I.programs ? I.programs.length : 0;
   }

@@ -183,7 +183,7 @@ class WorldView {
         vec4 wp = instanceMatrix*vec4(transformed,1.); vec2 o = vec2(instanceMatrix[3][0],instanceMatrix[3][2]); float t = position.y/${tall ? '1.7' : '.42'}; vT = t;
         float ph = o.x*.3+o.y*.22; vec2 wd = vec2(sin(uTime*1.5+ph)*.6+sin(uTime*3.7+ph*3.1)*.2, cos(uTime*1.2+ph*1.3)*.35)*uWind; wp.xz += wd*t*t*${tall ? '.26' : '.11'};
         vec2 dv = o-uPush.xy; float dl = length(dv)+.001, pr = smoothstep(${tall ? '2.1,.5' : '1.1,.2'},dl)*uPush.z; wp.xz += dv/dl*pr*t*${tall ? '1.0' : '.3'}; wp.y *= 1.-pr*${tall ? '.6' : '.55'};
-        wp.y *= smoothstep(uClear.z, uClear.z+1.5, distance(o,uClear.xy)); vW = wp.xyz; vec4 mvPosition = modelViewMatrix*wp; gl_Position = projectionMatrix*mvPosition;`)
+        float gone = smoothstep(uClear.z, uClear.z+1.5, distance(o,uClear.xy)); wp.y *= gone; wp.xz = mix(o, wp.xz, gone); vW = wp.xyz; vec4 mvPosition = modelViewMatrix*wp; gl_Position = projectionMatrix*mvPosition;`)
         .replace('#include <worldpos_vertex>', 'vec4 worldPosition = modelMatrix*wp;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; varying float vT; ${GLSL_ZONE} ${GLSL_GLOW}`)
         .replace('#include <color_fragment>', `#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8,.87,.96), smoothstep(${tall ? '.5,.98' : '.35,.95'}, vT)*${tall ? '.62' : '.78'}*uSnow);`)
